@@ -1,54 +1,76 @@
 # SH Touch Recomp
 
-Unofficial Android runtime and static 68000 recompiler for Space Harrier (arcade Rev A). Bring your own **sharrier.zip**. No game ROMs or generated game code are distributed in this repository. This independent project is unaffiliated with SEGA.
+Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save slots and optional CRT effects. The project includes a static Motorola 68000 recompiler, an interpreter and a Windows test harness.
 
-## Android quick start
+**Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
-1. Use JDK 17 or 21, Android SDK 35, NDK 27.3.13750724 and CMake 3.31.6. Set ANDROID_HOME to your SDK directory.
-2. From the android directory run `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`). A fresh checkout uses the interpreter. For static recompilation, follow the Windows instructions below before building the APK.
-3. Install `app/build/outputs/apk/debug/app-debug.apk` on an ARM64 Android 8.0+ device with OpenGL ES 3.0. Select your own ZIP at first launch.
-4. Tap COIN, then START. Drag to move and fire. Open the gear menu to pause, save or load one of four slots, and adjust controls, orientation, bezels and CRT effects. Tap **Fortsetzen** to apply your selections.
+## Build for Android
 
-## Projektübersicht
+You need an ARM64 device running Android 8.0 or later with OpenGL ES 3.0. On your build machine, install JDK 17 or 21, Android SDK Platform 35, NDK 27.3.13750724 and CMake 3.31.6. Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and Android SDK directories.
 
-Ein **Bring-Your-Own-ROM (BYOR)**-Projekt für Sega *Space Harrier* (Arcade Rev A, `sharrier`), bestehend aus:
+A fresh checkout runs both CPUs through the interpreter. For a statically recompiled build, complete steps 1 and 2 under [Windows build](#windows-build) first. CMake automatically links the generated code when both `generated/main68k_recomp.cpp` and `generated/sub68k_recomp.cpp` are present.
 
-1. **Portabler ROM-Loader & Validator (`src/rom/`)** — Liest `sharrier.zip` per Dateipfad (Windows) oder Byte-Buffer (Android SAF) mit CRC32-Prüfung aller 51 Dateien.
-2. **Motorola-68000-Core, Disassembler & Interpreter-Fallback (`src/m68k/`)** — Vollständige 68k-Semantik (`X/N/Z/V/C`, Supervisor/User-Stack-Swap, Exceptions/Interrupts).
-3. **Statischer 68000→C++20-Recompiler (`src/recompiler/`)** — Übersetzt Main-68k (256 KB) & Sub-68k (64 KB) in portablen C++20-Code (`generated/`, **in `.gitignore`**) mit Jump-Table-Erkennung, O(1)-Dispatch-Tabelle und nahtlosem Interpreter-Fallback.
-4. **Sega-Space-Harrier-Hardware-Runtime (`src/hardware/`)**:
-   - Dual-68k-Board (Main + Sub + Shared RAM, i8255 PPIs, ADC0804/8751-HLE, 60-Hz-Scanline-Sync).
-   - Video-Renderer (320×224): Perspektivischer Road-Layer (`epr-7181.ic2`), 3bpp-Tilemap/Text-Layer (`epr-7196..7198`), Super-Scaler-Sprite-Engine (`epr-7199..7230` + `epr-6844.ic123` Zoom-ROM, Shadow & Priorität).
-   - Audio-Subsystem (44,1 kHz Stereo): Z80 + **YM2203 (OPN FM + SSG via BSD-3 `ymfm`)** + 16-Kanal **SegaPCM** (`epr-7231`/`7232`).
-5. **Windows-Test-Harness (SDL2, `src/desktop/`)** — Inkl. Headless-Flags für Frame-/Audio-/VRAM-/Fallback-Dumps.
-6. **Android-App (`android/`)** — Kotlin + JNI/NDK + OpenGL ES 3.0 + Low-Latency `AudioTrack` + BYOR-SAF-ROM-Auswahl + analoger Multi-Touch-Flightstick (**Relativer Drag** / **Direktes Finger-Tracking**, Empfindlichkeit, Deadzone, Y-Invertierung, Fire, Auto-Fire, Coin, Start, 4:3/Integer-Scaling, Nearest/Linear).
+From the repository root on Windows, run
 
-## BYOR- / Clean-Room-Regeln
-- Es befinden sich **keinerlei** ROM-Daten, Sprites, Samples oder aus der ROM generierte C++-Dateien im Repository.
-- Alle generierten Dateien liegen in `generated/` (`.gitignore`).
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+```
 
-## Build (Windows)
-1. 68k-Core & Recompiler bauen:
+On macOS or Linux, run `cd android && ./gradlew assembleDebug`. Install `android/app/build/outputs/apk/debug/app-debug.apk` on your device. On first launch, select your ZIP in the Android file picker. The app checks file sizes and CRC32 values before starting.
+
+## Play
+
+1. Tap **Coin**, then **Start**. Drag anywhere in the control area to move. By default, you fire while touching the screen.
+2. Tap the gear to pause the game and audio. Choose relative drag, a self-centering virtual stick or direct finger tracking. Adjust sensitivity, dead zone, vertical inversion and button opacity to taste.
+3. Choose automatic rotation, portrait or landscape. Try the arcade bezels, CRT shaders and integer scaling. Tap **Resume** to apply your selections.
+
+The pause menu has four local save slots. **Save** replaces the state in that slot. **Load** restores the selected state and resumes play. **Reset** restarts the game.
+
+### Languages
+
+The app follows the device language and defaults to English. On Android 13 and later, you can also choose an app language in Android settings. The interface supports English, German, Japanese, Simplified Chinese, Vietnamese, Korean, Polish, French, Portuguese and Spanish. The original game text is unchanged. Low-level ROM diagnostics may appear in English.
+
+## Windows build
+
+The PowerShell script expects MSYS2 MinGW64 with GCC, zlib and SDL2 under `C:\msys64\mingw64`. It uses the CMake and Ninja tools from Visual Studio 2022 Build Tools. If your installation differs, adjust the paths in `scripts/build_win.ps1`. Run the following commands from the repository root.
+
+1. Set the path to your own ROM archive and build the core, tests and recompiler.
+
    ```powershell
-   .\scripts\build_win.ps1 -RunTests
+   $rom = 'C:\path\to\sharrier.zip'
+   .\scripts\build_win.ps1 -RunTests -RomPath $rom
    ```
-2. Eigene `sharrier.zip` statisch rekompilieren:
-   ```powershell
-   .\build-win\sh_recomp.exe --rom C:\emulation\roms\arcade\sharrier.zip --out-dir .\generated
-   ```
-3. Runtime + Windows-SDL2-Harness mit rekompiliertem C++20 bauen & testen:
-   ```powershell
-   .\scripts\build_win.ps1 -UseRecompiled -RunTests
-   ```
-4. Spielen:
-   ```powershell
-   .\build-win\sh_desktop.exe --rom C:\emulation\roms\arcade\sharrier.zip
-   ```
-   - Steuerung: Pfeiltasten/WASD (oder `M` für Maus-Analogstick), `Leertaste`/`Z`/Linksklick = Fire, `5` = Coin, `1` = Start, `F` = Nearest/Linear, `R` = Reset.
-   - Headless: `--headless-frames 540 --coin-frame 240 --start-frame 270 --dump-frame out.ppm --dump-audio out.wav`
 
-## Build (Android)
-- Setze `JAVA_HOME` (JDK 17/21) und `ANDROID_HOME` (SDK mit Platform 35, NDK 27.3.13750724, CMake 3.31.6).
-- In `android/`: `.\gradlew.bat assembleDebug`
-- `android/app/src/main/cpp/CMakeLists.txt` bindet `generated/main68k_recomp.cpp` & `sub68k_recomp.cpp` automatisch ein, sobald vorhanden (andernfalls Interpreter-Fallback).
-- Beim ersten App-Start die eigene `sharrier.zip` per Android Storage Access Framework auswählen.
+2. Generate C++20 code for the main and sub CPUs. Keep the output in the ignored `generated/` directory.
+
+   ```powershell
+   .\build-win\sh_recomp.exe --rom $rom --out-dir .\generated
+   ```
+
+3. Build and test the recompiled Windows runtime, then launch the SDL2 harness.
+
+   ```powershell
+   .\scripts\build_win.ps1 -UseRecompiled -RunTests -RomPath $rom
+   .\build-win\sh_desktop.exe --rom $rom
+   ```
+
+Use the arrow keys or WASD to move. Press M to toggle mouse control. Fire with Space, Z or the left mouse button. Press 5 to insert a coin, 1 to start, F to toggle filtering and R to reset.
+
+For a headless run with video and audio output, use
+
+```powershell
+.\build-win\sh_desktop.exe --rom $rom --headless-frames 540 --coin-frame 240 --start-frame 270 --dump-frame out.ppm --dump-audio out.wav
+```
+
+## Source guide
+
+| Directory | Contents |
+| --- | --- |
+| `src/rom/` | ZIP reader and validation for file paths and in-memory archives |
+| `src/m68k/` | Motorola 68000 decoder, interpreter, exception and interrupt handling |
+| `src/recompiler/` | Static translation of the 256 KB main and 64 KB sub programs, jump table detection and interpreter fallback |
+| `src/hardware/` | Dual CPU scheduling, shared RAM, input, 320 × 224 road, tile and sprite rendering, Z80, YM2203 and SegaPCM audio |
+| `src/desktop/` | SDL2 desktop and headless test harness |
+| `android/` | Kotlin UI, JNI bridge, OpenGL ES renderer and AudioTrack output |
+| `third_party/ymfm/` | YM sound chip emulation, distributed under its [own license](third_party/ymfm/LICENSE) |

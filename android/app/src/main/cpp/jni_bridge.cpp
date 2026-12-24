@@ -427,18 +427,18 @@ extern "C" {
 JNIEXPORT jstring JNICALL
 Java_de_klaus_sharrier_NativeBridge_nativeInit(JNIEnv* env, jobject, jbyteArray rom_zip_bytes) {
     if (!rom_zip_bytes) {
-        return env->NewStringUTF("ROM-Daten sind leer.");
+        return env->NewStringUTF("EMPTY");
     }
     const jsize len = env->GetArrayLength(rom_zip_bytes);
     if (len <= 0) {
-        return env->NewStringUTF("ROM-Datei ist leer.");
+        return env->NewStringUTF("EMPTY");
     }
     std::vector<uint8_t> buf(static_cast<size_t>(len));
     env->GetByteArrayRegion(rom_zip_bytes, 0, len, reinterpret_cast<jbyte*>(buf.data()));
 
     auto res = sh::rom::RomLoader::load_from_zip_memory(buf, true);
     if (!res.ok) {
-        std::string msg = "ROM-Validierung fehlgeschlagen:\n";
+        std::string msg;
         for (size_t i = 0; i < std::min<size_t>(res.errors.size(), 4); ++i) {
             msg += "- " + res.errors[i] + "\n";
         }
@@ -450,7 +450,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeInit(JNIEnv* env, jobject, jbyteArray 
     g_state.machine = std::make_unique<sh::hw::Machine>();
     if (!g_state.machine->load_rom(*g_state.roms)) {
         g_state.initialized = false;
-        return env->NewStringUTF("Hardware-Runtime konnte nicht initialisiert werden.");
+        return env->NewStringUTF("INIT");
     }
     g_state.audio.clear();
     g_state.fb_front.fill(0xFF000000u);
@@ -551,7 +551,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeShutdown(JNIEnv*, jobject) {
 JNIEXPORT jstring JNICALL
 Java_de_klaus_sharrier_NativeBridge_nativeGetStats(JNIEnv* env, jobject) {
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
-    if (!g_state.machine) return env->NewStringUTF("Nicht gestartet");
+    if (!g_state.machine) return env->NewStringUTF("");
     const auto st = g_state.machine->stats();
     char buf[160];
     std::snprintf(buf, sizeof(buf), "F:%llu  MainFB:%llu  SubFB:%llu  SND:%u",

@@ -651,10 +651,12 @@ class BezelView(context: Context) : View(context) {
                 color = Color.argb(135, 150, 238, 255)
             }
             val label = when (fireMode) {
-                FireMode.TOUCH_AUTO -> "TOUCH & DRAG  ·  AUTO-FIRE"
-                FireMode.ALWAYS_AUTO -> "TOUCH & DRAG  ·  DAUERFEUER"
-                FireMode.MANUAL -> "TOUCH & DRAG"
+                FireMode.TOUCH_AUTO -> context.getString(R.string.hint_touch)
+                FireMode.ALWAYS_AUTO -> context.getString(R.string.hint_auto)
+                FireMode.MANUAL -> context.getString(R.string.hint_manual)
             }
+            val width = hintPaint.measureText(label)
+            if (width > padRect.width() * 0.92f) hintPaint.textSize *= padRect.width() * 0.92f / width
             c.drawText(label, padRect.centerX(), padRect.bottom - 14f * dp, hintPaint)
         }
     }

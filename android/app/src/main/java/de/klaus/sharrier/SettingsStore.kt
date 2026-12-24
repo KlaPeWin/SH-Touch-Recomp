@@ -3,7 +3,7 @@ package de.klaus.sharrier
 import android.content.Context
 
 enum class ControlMode {
-    CHERUB_DRAG,
+    RELATIVE_DRAG,
     VIRTUAL_STICK,
     DIRECT_TRACKING
 }
@@ -39,11 +39,10 @@ class SettingsStore(context: Context) {
 
     var controlMode: ControlMode
         get() {
-            val raw = prefs.getString("control_mode", ControlMode.CHERUB_DRAG.name)
-            if (raw == "RELATIVE_DRAG") return ControlMode.CHERUB_DRAG
+            val raw = prefs.getString("control_mode", ControlMode.RELATIVE_DRAG.name)
             return runCatching {
-                ControlMode.valueOf(raw ?: ControlMode.CHERUB_DRAG.name)
-            }.getOrDefault(ControlMode.CHERUB_DRAG)
+                ControlMode.valueOf(raw ?: ControlMode.RELATIVE_DRAG.name)
+            }.getOrDefault(ControlMode.RELATIVE_DRAG)
         }
         set(value) { prefs.edit().putString("control_mode", value.name).apply() }
 

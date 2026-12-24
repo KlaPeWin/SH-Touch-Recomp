@@ -218,7 +218,7 @@ class FlightstickOverlayView(
         recomputeButtonRects()
     }
 
-    private fun applyCherubDrag(px: Float, py: Float) {
+    private fun applyRelativeDrag(px: Float, py: Float) {
         val dx = px - lastDragX
         val dy = py - lastDragY
         lastDragX = px
@@ -323,7 +323,7 @@ class FlightstickOverlayView(
                         lastDragX = x
                         lastDragY = y
                         when (settings.controlMode) {
-                            ControlMode.CHERUB_DRAG -> {
+                            ControlMode.RELATIVE_DRAG -> {
                                 // Zero jump on touch-down (exact OsakaFlight.cs behavior)
                             }
                             ControlMode.VIRTUAL_STICK -> applyVirtualStick(x, y)
@@ -342,7 +342,7 @@ class FlightstickOverlayView(
                         val curX = event.getX(p)
                         val curY = event.getY(p)
                         when (settings.controlMode) {
-                            ControlMode.CHERUB_DRAG -> applyCherubDrag(curX, curY)
+                            ControlMode.RELATIVE_DRAG -> applyRelativeDrag(curX, curY)
                             ControlMode.VIRTUAL_STICK -> applyVirtualStick(curX, curY)
                             ControlMode.DIRECT_TRACKING -> applyDirectTracking(curX, curY)
                         }
@@ -392,7 +392,7 @@ class FlightstickOverlayView(
         val dp = resources.displayMetrics.density
 
         when (settings.controlMode) {
-            ControlMode.CHERUB_DRAG -> {
+            ControlMode.RELATIVE_DRAG -> {
                 if (stickActive) {
                     fillPaint.color = Color.argb(alpha / 6, 110, 220, 255)
                     canvas.drawCircle(stickCurX, stickCurY, 20f * dp, fillPaint)
@@ -433,9 +433,9 @@ class FlightstickOverlayView(
 
         // Only 3 clean buttons strictly outside the game image: COIN, START, KONFIG
         val isPort = layout?.isPortrait ?: (height > width)
-        drawPill(canvas, coinRect, "COIN", Color.rgb(190, 145, 30), coinDown, alpha, dp)
-        drawPill(canvas, startRect, "START", Color.rgb(42, 130, 210), startDown, alpha, dp)
-        drawPill(canvas, settingsRect, if (isPort) "⚙ MENÜ" else "⚙", Color.rgb(70, 78, 98), false, alpha, dp)
+        drawPill(canvas, coinRect, context.getString(R.string.coin), Color.rgb(190, 145, 30), coinDown, alpha, dp)
+        drawPill(canvas, startRect, context.getString(R.string.start), Color.rgb(42, 130, 210), startDown, alpha, dp)
+        drawPill(canvas, settingsRect, if (isPort) context.getString(R.string.menu) else "⚙", Color.rgb(70, 78, 98), false, alpha, dp)
 
         // Optional FIRE button ONLY in MANUAL fire mode
         if (!fireRect.isEmpty) {
@@ -452,7 +452,7 @@ class FlightstickOverlayView(
             ringPaint.strokeWidth = 5f
             textPaint.textSize = 14f * dp
             textPaint.color = Color.argb(alpha, 255, 255, 255)
-            canvas.drawText("FIRE", fireRect.centerX(), fireRect.centerY() + 5f * dp, textPaint)
+            canvas.drawText(context.getString(R.string.fire), fireRect.centerX(), fireRect.centerY() + 5f * dp, textPaint)
         }
     }
 
@@ -479,6 +479,9 @@ class FlightstickOverlayView(
         ringPaint.strokeWidth = 5f
         textPaint.textSize = 11.5f * dp
         textPaint.color = Color.argb(alpha, 255, 255, 255)
+        if (textPaint.measureText(label) > rect.width() * 0.88f) {
+            textPaint.textSize *= rect.width() * 0.88f / textPaint.measureText(label)
+        }
         canvas.drawText(label, rect.centerX(), rect.centerY() + 4f * dp, textPaint)
     }
 }

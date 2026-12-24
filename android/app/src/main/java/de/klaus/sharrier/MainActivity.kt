@@ -29,7 +29,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -105,7 +104,7 @@ class MainActivity : AppCompatActivity() {
         if (romFile.exists()) {
             loadRomBytes(romFile.readBytes())
         } else {
-            showPrompt("Bitte wähle deine eigene sharrier.zip (Rev A, 51 Dateien) aus.\nKeine ROM-Daten sind in dieser App enthalten (BYOR).")
+            showPrompt(getString(R.string.rom_prompt))
         }
     }
 
@@ -154,9 +153,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatSlotText(slot: Int): String {
         val f = slotFile(slot)
-        if (!f.exists()) return "Slot $slot  ·  (leer)"
-        val fmt = SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY)
-        return "Slot $slot  ·  ${fmt.format(Date(f.lastModified()))}"
+        if (!f.exists()) return getString(R.string.slot_empty, slot)
+        val fmt = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(
+            resources.configuration.locales[0], if (android.text.format.DateFormat.is24HourFormat(this)) "MdHm" else "Mdhm"
+        ), resources.configuration.locales[0])
+        return getString(R.string.slot_date, slot, fmt.format(Date(f.lastModified())))
     }
 
     private fun buildByorPrompt(): LinearLayout {
@@ -185,7 +186,7 @@ class MainActivity : AppCompatActivity() {
             addView(statusText)
 
             addView(Button(context).apply {
-                text = "sharrier.zip auswählen"
+                text = getString(R.string.choose_rom)
                 setBackgroundColor(Color.rgb(35, 130, 220))
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -204,26 +205,34 @@ class MainActivity : AppCompatActivity() {
         overlay.visibility = View.GONE
     }
 
+    private fun showRomError(err: String) {
+        showPrompt(when (err) {
+            "EMPTY" -> getString(R.string.empty_rom)
+            "INIT" -> getString(R.string.init_failed)
+            else -> getString(R.string.invalid_rom, err)
+        })
+    }
+
     private fun importAndStartRom(uri: Uri) {
         runCatching {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Konnte Datei nicht lesen.")
+                ?: error(getString(R.string.read_failed))
             val err = NativeBridge.nativeInit(bytes)
             if (err.isNotEmpty()) {
-                showPrompt(err)
+                showRomError(err)
                 return
             }
             romFile.writeBytes(bytes)
             startGame()
         }.onFailure {
-            showPrompt("Fehler beim Laden:\n${it.message}")
+            showPrompt(getString(R.string.load_error, it.message.orEmpty()))
         }
     }
 
     private fun loadRomBytes(bytes: ByteArray) {
         val err = NativeBridge.nativeInit(bytes)
         if (err.isNotEmpty()) {
-            showPrompt(err)
+            showRomError(err)
         } else {
             startGame()
         }
@@ -284,7 +293,7 @@ class MainActivity : AppCompatActivity() {
         var activeDialog: AlertDialog? = null
 
         // 0. Savestates (4 persistent slots)
-        addSectionHeader(container, "Savestates (4 Slots)", dp)
+        addSectionHeader(container, getString(R.string.states), dp)
         for (slot in 1..4) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -297,17 +306,17 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val btnLoad = Button(this).apply {
-                text = "Laden"
+                text = getString(R.string.load)
                 textSize = 12f
                 isEnabled = slotFile(slot).exists()
             }
             val btnSave = Button(this).apply {
-                text = "Speichern"
+                text = getString(R.string.save)
                 textSize = 12f
                 setOnClickListener {
                     val bytes = NativeBridge.nativeSaveState()
                     if (bytes == null || bytes.isEmpty()) {
-                        Toast.makeText(this@MainActivity, "Speichern fehlgeschlagen", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, getString(R.string.save_failed), Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
                     runCatching {
@@ -319,9 +328,9 @@ class MainActivity : AppCompatActivity() {
                     }.onSuccess {
                         label.text = formatSlotText(slot)
                         btnLoad.isEnabled = true
-                        Toast.makeText(this@MainActivity, "Slot $slot gespeichert (${bytes.size / 1024} KB)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, getString(R.string.saved, slot, bytes.size / 1024), Toast.LENGTH_SHORT).show()
                     }.onFailure {
-                        Toast.makeText(this@MainActivity, "Fehler: ${it.message}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, getString(R.string.error_detail, it.message.orEmpty()), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -330,13 +339,13 @@ class MainActivity : AppCompatActivity() {
                 if (!f.exists()) return@setOnClickListener
                 runCatching { f.readBytes() }.onSuccess { bytes ->
                     if (NativeBridge.nativeLoadState(bytes)) {
-                        Toast.makeText(this@MainActivity, "Slot $slot geladen", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, getString(R.string.loaded, slot), Toast.LENGTH_SHORT).show()
                         activeDialog?.dismiss()
                     } else {
-                        Toast.makeText(this@MainActivity, "Savestate ungültig", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, getString(R.string.invalid_state), Toast.LENGTH_SHORT).show()
                     }
                 }.onFailure {
-                    Toast.makeText(this@MainActivity, "Lesefehler: ${it.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, getString(R.string.read_error, it.message.orEmpty()), Toast.LENGTH_SHORT).show()
                 }
             }
             row.addView(label)
@@ -347,7 +356,7 @@ class MainActivity : AppCompatActivity() {
 
         // 1. Zieh-Sensitivität (0.30x .. 3.00x in 0.05x steps)
         val sensLabel = TextView(this).apply {
-            text = "Zieh-Sensitivität: ${"%.2f".format(settings.sensitivity)}x"
+            text = getString(R.string.sensitivity, settings.sensitivity)
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, (12 * dp).toInt(), 0, 0)
@@ -359,7 +368,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
                     val v = 0.30f + p * 0.05f
                     settings.sensitivity = v
-                    sensLabel.text = "Zieh-Sensitivität: ${"%.2f".format(v)}x"
+                    sensLabel.text = getString(R.string.sensitivity, v)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
@@ -368,57 +377,57 @@ class MainActivity : AppCompatActivity() {
         container.addView(sensLabel); container.addView(sensBar)
 
         // 2. Arcade-Bezel
-        addSectionHeader(container, "Arcade-Bezel", dp)
+        addSectionHeader(container, getString(R.string.bezel), dp)
         val selectedBezel = container.radioChoice(settings.bezelStyle,
-            BezelStyle.DELUXE_COCKPIT to "Deluxe Cockpit 1985 (Empfohlen)",
-            BezelStyle.ARCADE_CABINET to "80s Synthwave Cabinet",
-            BezelStyle.MINIMAL_CRT to "Minimal Dark CRT",
-            BezelStyle.OFF to "Aus",
+            BezelStyle.DELUXE_COCKPIT to getString(R.string.deluxe),
+            BezelStyle.ARCADE_CABINET to getString(R.string.synth),
+            BezelStyle.MINIMAL_CRT to getString(R.string.dark),
+            BezelStyle.OFF to getString(R.string.off),
         )
 
         // 3. RetroArch CRT-Shader
-        addSectionHeader(container, "CRT-Shader (RetroArch)", dp)
+        addSectionHeader(container, getString(R.string.shader), dp)
         val selectedCrt = container.radioChoice(settings.crtShader,
-            CrtShaderMode.CRT_LOTTES to "CRT-Lottes (Empfohlen)",
-            CrtShaderMode.CRT_GEOM to "CRT-Geom (Arcade-Röhre)",
-            CrtShaderMode.CRT_SCANLINES to "CRT-Scanlines (Flach)",
-            CrtShaderMode.OFF to "Aus",
+            CrtShaderMode.CRT_LOTTES to getString(R.string.lottes),
+            CrtShaderMode.CRT_GEOM to getString(R.string.geom),
+            CrtShaderMode.CRT_SCANLINES to getString(R.string.scan),
+            CrtShaderMode.OFF to getString(R.string.off),
         )
 
         // 4. Ausrichtung
-        addSectionHeader(container, "Ausrichtung", dp)
+        addSectionHeader(container, getString(R.string.orientation), dp)
         val selectedOrient = container.radioChoice(settings.orientationMode,
-            OrientationMode.AUTO to "Auto (Drehen)",
-            OrientationMode.PORTRAIT to "Hochformat (Portrait)",
-            OrientationMode.LANDSCAPE to "Querformat (Landscape)",
+            OrientationMode.AUTO to getString(R.string.auto_rotate),
+            OrientationMode.PORTRAIT to getString(R.string.portrait),
+            OrientationMode.LANDSCAPE to getString(R.string.landscape),
         )
 
         // 5. Feuer-Modus
-        addSectionHeader(container, "Feuer-Modus", dp)
+        addSectionHeader(container, getString(R.string.fire_mode), dp)
         val selectedFire = container.radioChoice(settings.fireMode,
-            FireMode.TOUCH_AUTO to "Touch + Dauerfeuer (Standard)",
-            FireMode.ALWAYS_AUTO to "Dauerfeuer immer an",
-            FireMode.MANUAL to "Manuell (zeigt FIRE-Button)",
+            FireMode.TOUCH_AUTO to getString(R.string.touch_fire),
+            FireMode.ALWAYS_AUTO to getString(R.string.always_fire),
+            FireMode.MANUAL to getString(R.string.manual_fire),
         )
 
         // 6. Steuerungs-Modus
-        addSectionHeader(container, "Steuerungs-Modus", dp)
+        addSectionHeader(container, getString(R.string.controls), dp)
         val selectedCtrl = container.radioChoice(settings.controlMode,
-            ControlMode.CHERUB_DRAG to "1:1 Drag wie Cherub Stage 4",
-            ControlMode.VIRTUAL_STICK to "Virtueller Flightstick (federt zurück)",
-            ControlMode.DIRECT_TRACKING to "Direkte Finger-Position",
+            ControlMode.RELATIVE_DRAG to getString(R.string.drag),
+            ControlMode.VIRTUAL_STICK to getString(R.string.stick),
+            ControlMode.DIRECT_TRACKING to getString(R.string.direct),
         )
 
         // 7. Feintuning
-        addSectionHeader(container, "Feintuning", dp)
-        val dzLabel = TextView(this).apply { text = "Deadzone (Virtueller Stick): ${(settings.deadzone * 100).toInt()}%" }
+        addSectionHeader(container, getString(R.string.tuning), dp)
+        val dzLabel = TextView(this).apply { text = getString(R.string.deadzone, (settings.deadzone * 100).toInt()) }
         val dzBar = SeekBar(this).apply {
             max = 25
             progress = (settings.deadzone * 100f).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
                     settings.deadzone = p / 100f
-                    dzLabel.text = "Deadzone (Virtueller Stick): $p%"
+                    dzLabel.text = getString(R.string.deadzone, p)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
@@ -426,7 +435,7 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(dzLabel); container.addView(dzBar)
 
-        val opLabel = TextView(this).apply { text = "Button-Deckkraft: ${(settings.overlayOpacity * 100).toInt()}%" }
+        val opLabel = TextView(this).apply { text = getString(R.string.opacity, (settings.overlayOpacity * 100).toInt()) }
         val opBar = SeekBar(this).apply {
             max = 80
             progress = ((settings.overlayOpacity - 0.2f) * 100f).toInt()
@@ -434,7 +443,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
                     val v = 0.2f + p / 100f
                     settings.overlayOpacity = v
-                    opLabel.text = "Button-Deckkraft: ${(v * 100).toInt()}%"
+                    opLabel.text = getString(R.string.opacity, (v * 100).toInt())
                     this@MainActivity.overlay.invalidate()
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -443,21 +452,21 @@ class MainActivity : AppCompatActivity() {
         }
         container.addView(opLabel); container.addView(opBar)
 
-        val cbInvertY = CheckBox(this).apply { text = "Y-Achse invertieren (Flight-Yoke)"; isChecked = settings.invertY }
-        val cbInt = CheckBox(this).apply { text = "Integer-Scaling"; isChecked = settings.integerScaling }
-        val cbNear = CheckBox(this).apply { text = "Nearest-Neighbor (wenn CRT Aus)"; isChecked = settings.nearestFilter }
+        val cbInvertY = CheckBox(this).apply { text = getString(R.string.invert); isChecked = settings.invertY }
+        val cbInt = CheckBox(this).apply { text = getString(R.string.integer_scale); isChecked = settings.integerScaling }
+        val cbNear = CheckBox(this).apply { text = getString(R.string.nearest); isChecked = settings.nearestFilter }
         container.addView(cbInvertY); container.addView(cbInt); container.addView(cbNear)
 
         container.addView(TextView(this).apply {
-            text = "\nStatus: ${NativeBridge.nativeGetStats()}"
+            text = getString(R.string.stats, NativeBridge.nativeGetStats().ifEmpty { getString(R.string.idle) })
             textSize = 12f
         })
 
         val scroll = ScrollView(this).apply { addView(container) }
         activeDialog = AlertDialog.Builder(this)
-            .setTitle("PAUSE  ·  MENÜ")
+            .setTitle(getString(R.string.pause))
             .setView(scroll)
-            .setPositiveButton("Fortsetzen") { _, _ ->
+            .setPositiveButton(getString(R.string.resume)) { _, _ ->
                 settings.bezelStyle = selectedBezel()
                 settings.crtShader = selectedCrt()
                 settings.orientationMode = selectedOrient()
@@ -469,12 +478,12 @@ class MainActivity : AppCompatActivity() {
                 applyOrientation()
                 refreshLayout()
             }
-            .setNeutralButton("Reset") { _, _ ->
+            .setNeutralButton(getString(R.string.reset)) { _, _ ->
                 NativeBridge.nativeReset()
                 overlay.resetPilotPosition()
-                Toast.makeText(this, "Spiel zurückgesetzt", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.reset_done), Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("ROM wechseln") { _, _ ->
+            .setNegativeButton(getString(R.string.change_rom)) { _, _ ->
                 romPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
             }
             .setOnDismissListener { resumeGameFromMenu() }
