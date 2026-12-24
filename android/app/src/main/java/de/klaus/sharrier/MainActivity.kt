@@ -289,9 +289,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(pad, (10 * dp).toInt(), pad, pad)
         }
 
-        // Will hold dialog ref so Load button can dismiss immediately
-        var activeDialog: AlertDialog? = null
-
         // 0. Savestates (4 persistent slots)
         addSectionHeader(container, getString(R.string.states), dp)
         for (slot in 1..4) {
@@ -340,7 +337,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { f.readBytes() }.onSuccess { bytes ->
                     if (NativeBridge.nativeLoadState(bytes)) {
                         Toast.makeText(this@MainActivity, getString(R.string.loaded, slot), Toast.LENGTH_SHORT).show()
-                        activeDialog?.dismiss()
+                        settingsDialog?.dismiss()
                     } else {
                         Toast.makeText(this@MainActivity, getString(R.string.invalid_state), Toast.LENGTH_SHORT).show()
                     }
@@ -462,33 +459,40 @@ class MainActivity : AppCompatActivity() {
             textSize = 12f
         })
 
-        val scroll = ScrollView(this).apply { addView(container) }
-        activeDialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.pause))
-            .setView(scroll)
-            .setPositiveButton(getString(R.string.resume)) { _, _ ->
-                settings.bezelStyle = selectedBezel()
-                settings.crtShader = selectedCrt()
-                settings.orientationMode = selectedOrient()
-                settings.fireMode = selectedFire()
-                settings.controlMode = selectedCtrl()
-                settings.invertY = cbInvertY.isChecked
-                settings.integerScaling = cbInt.isChecked
-                settings.nearestFilter = cbNear.isChecked
-                applyOrientation()
-                refreshLayout()
-            }
-            .setNeutralButton(getString(R.string.reset)) { _, _ ->
-                NativeBridge.nativeReset()
-                overlay.resetPilotPosition()
-                Toast.makeText(this, getString(R.string.reset_done), Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(getString(R.string.change_rom)) { _, _ ->
-                romPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-            }
+        // A platform AlertDialog may stack its actions when translated labels are long.
+        val builder = AlertDialog.Builder(this)
+        val menu = layoutInflater.cloneInContext(builder.context).inflate(R.layout.pause_menu, null)
+        menu.findViewById<ScrollView>(R.id.menu_scroll).addView(container)
+        val dialog = builder.setTitle(R.string.pause)
+            .setView(menu)
             .setOnDismissListener { resumeGameFromMenu() }
-            .show()
-        settingsDialog = activeDialog
+            .create()
+
+        menu.findViewById<Button>(R.id.menu_reset).setOnClickListener {
+            NativeBridge.nativeReset()
+            overlay.resetPilotPosition()
+            Toast.makeText(this, R.string.reset_done, Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+        menu.findViewById<Button>(R.id.menu_change_rom).setOnClickListener {
+            romPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            dialog.dismiss()
+        }
+        menu.findViewById<Button>(R.id.menu_resume).setOnClickListener {
+            settings.bezelStyle = selectedBezel()
+            settings.crtShader = selectedCrt()
+            settings.orientationMode = selectedOrient()
+            settings.fireMode = selectedFire()
+            settings.controlMode = selectedCtrl()
+            settings.invertY = cbInvertY.isChecked
+            settings.integerScaling = cbInt.isChecked
+            settings.nearestFilter = cbNear.isChecked
+            applyOrientation()
+            refreshLayout()
+            dialog.dismiss()
+        }
+        dialog.show()
+        settingsDialog = dialog
     }
 
     private fun hideSystemBars() {

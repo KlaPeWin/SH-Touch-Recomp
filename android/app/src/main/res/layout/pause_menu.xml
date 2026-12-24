@@ -1,0 +1,40 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:id="@+id/menu_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp"
+        android:paddingBottom="4dp">
+
+        <Button
+            android:id="@+id/menu_reset"
+            style="@style/PauseAction"
+            android:layout_weight="0.9"
+            android:text="@string/reset" />
+
+        <Button
+            android:id="@+id/menu_change_rom"
+            style="@style/PauseAction"
+            android:layout_weight="1.15"
+            android:text="@string/change_rom" />
+
+        <Button
+            android:id="@+id/menu_resume"
+            style="@style/PauseAction"
+            android:layout_weight="1.1"
+            android:text="@string/resume"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>
