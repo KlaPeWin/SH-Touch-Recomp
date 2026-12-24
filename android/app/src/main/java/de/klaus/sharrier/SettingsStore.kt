@@ -1,0 +1,98 @@
+package de.klaus.sharrier
+
+import android.content.Context
+
+enum class ControlMode {
+    CHERUB_DRAG,
+    VIRTUAL_STICK,
+    DIRECT_TRACKING
+}
+
+enum class FireMode {
+    TOUCH_AUTO,
+    ALWAYS_AUTO,
+    MANUAL
+}
+
+enum class CrtShaderMode(val id: Int) {
+    OFF(0),
+    CRT_LOTTES(1),
+    CRT_GEOM(2),
+    CRT_SCANLINES(3)
+}
+
+enum class BezelStyle(val id: Int) {
+    DELUXE_COCKPIT(0),
+    ARCADE_CABINET(1),
+    MINIMAL_CRT(2),
+    OFF(3)
+}
+
+enum class OrientationMode {
+    AUTO,
+    PORTRAIT,
+    LANDSCAPE
+}
+
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("sharrier_settings", Context.MODE_PRIVATE)
+
+    var controlMode: ControlMode
+        get() {
+            val raw = prefs.getString("control_mode", ControlMode.CHERUB_DRAG.name)
+            if (raw == "RELATIVE_DRAG") return ControlMode.CHERUB_DRAG
+            return runCatching {
+                ControlMode.valueOf(raw ?: ControlMode.CHERUB_DRAG.name)
+            }.getOrDefault(ControlMode.CHERUB_DRAG)
+        }
+        set(value) { prefs.edit().putString("control_mode", value.name).apply() }
+
+    var fireMode: FireMode
+        get() = runCatching {
+            FireMode.valueOf(prefs.getString("fire_mode", FireMode.TOUCH_AUTO.name)!!)
+        }.getOrDefault(FireMode.TOUCH_AUTO)
+        set(value) { prefs.edit().putString("fire_mode", value.name).apply() }
+
+    var crtShader: CrtShaderMode
+        get() = runCatching {
+            CrtShaderMode.valueOf(prefs.getString("crt_shader", CrtShaderMode.CRT_LOTTES.name)!!)
+        }.getOrDefault(CrtShaderMode.CRT_LOTTES)
+        set(value) { prefs.edit().putString("crt_shader", value.name).apply() }
+
+    var bezelStyle: BezelStyle
+        get() = runCatching {
+            BezelStyle.valueOf(prefs.getString("bezel_style_v2", BezelStyle.DELUXE_COCKPIT.name)!!)
+        }.getOrDefault(BezelStyle.DELUXE_COCKPIT)
+        set(value) { prefs.edit().putString("bezel_style_v2", value.name).apply() }
+
+    var orientationMode: OrientationMode
+        get() = runCatching {
+            OrientationMode.valueOf(prefs.getString("orientation_mode", OrientationMode.AUTO.name)!!)
+        }.getOrDefault(OrientationMode.AUTO)
+        set(value) { prefs.edit().putString("orientation_mode", value.name).apply() }
+
+    // Drag sensitivity: 0.30x .. 3.00x (1.00x = exact 1:1 follow)
+    var sensitivity: Float
+        get() = prefs.getFloat("sensitivity", 1.0f).coerceIn(0.30f, 3.00f)
+        set(value) { prefs.edit().putFloat("sensitivity", value.coerceIn(0.30f, 3.00f)).apply() }
+
+    var deadzone: Float
+        get() = prefs.getFloat("deadzone", 0.04f).coerceIn(0.0f, 0.25f)
+        set(value) { prefs.edit().putFloat("deadzone", value.coerceIn(0.0f, 0.25f)).apply() }
+
+    var invertY: Boolean
+        get() = prefs.getBoolean("invert_y", false)
+        set(value) { prefs.edit().putBoolean("invert_y", value).apply() }
+
+    var integerScaling: Boolean
+        get() = prefs.getBoolean("integer_scaling", false)
+        set(value) { prefs.edit().putBoolean("integer_scaling", value).apply() }
+
+    var nearestFilter: Boolean
+        get() = prefs.getBoolean("nearest_filter", true)
+        set(value) { prefs.edit().putBoolean("nearest_filter", value).apply() }
+
+    var overlayOpacity: Float
+        get() = prefs.getFloat("overlay_opacity", 0.78f).coerceIn(0.2f, 1.0f)
+        set(value) { prefs.edit().putFloat("overlay_opacity", value.coerceIn(0.2f, 1.0f)).apply() }
+}

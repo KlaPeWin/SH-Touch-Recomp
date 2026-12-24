@@ -1,0 +1,310 @@
+#include "m68k/m68k_decoder.hpp"
+#include "m68k/m68k_interpreter.hpp"
+#include "m68k/m68k_state.hpp"
+#include "rom/rom_set.hpp"
+
+#ifdef SH_TEST_HARDWARE
+#include "hardware/machine.hpp"
+#endif
+
+#ifdef SH_HAS_RECOMPILED
+#include "recomp_entry.hpp"
+#endif
+
+#include <cstring>
+#include <iostream>
+#include <vector>
+
+using namespace sh::m68k;
+
+namespace {
+
+class FlatBus final : public M68kBus {
+public:
+    std::vector<uint8_t> rom;
+    std::vector<uint8_t> ram; // 64KB @ 0x040000 or 0xC70000
+    uint32_t ram_base = 0x040000u;
+
+    explicit FlatBus(size_t ram_sz = 0x10000u) : ram(ram_sz, 0) {}
+
+    uint8_t* ptr(uint32_t addr, bool write) {
+        addr &= 0x00FFFFFFu;
+        if (addr >= ram_base && addr < ram_base + ram.size()) return &ram[addr - ram_base];
+        if (!write && addr < rom.size()) return &rom[addr];
+        return nullptr;
+    }
+
+    uint8_t read8(uint32_t addr) override {
+        auto* p = ptr(addr, false);
+        return p ? *p : 0;
+    }
+    uint16_t read16(uint32_t addr) override {
+        return static_cast<uint16_t>((static_cast<uint16_t>(read8(addr)) << 8) | read8(addr + 1));
+    }
+    uint32_t read32(uint32_t addr) override {
+        return (static_cast<uint32_t>(read16(addr)) << 16) | read16(addr + 2);
+    }
+    void write8(uint32_t addr, uint8_t val) override {
+        if (auto* p = ptr(addr, true)) *p = val;
+    }
+    void write16(uint32_t addr, uint16_t val) override {
+        write8(addr, static_cast<uint8_t>(val >> 8));
+        write8(addr + 1, static_cast<uint8_t>(val));
+    }
+    void write32(uint32_t addr, uint32_t val) override {
+        write16(addr, static_cast<uint16_t>(val >> 16));
+        write16(addr + 2, static_cast<uint16_t>(val));
+    }
+};
+
+int g_fail = 0;
+void expect(bool c, const char* msg) {
+    if (!c) { std::cerr << "[FAIL] m68k: " << msg << "\n"; ++g_fail; }
+}
+
+void write_words(FlatBus& bus, uint32_t addr, std::initializer_list<uint16_t> words) {
+    for (uint16_t w : words) {
+        bus.write16(addr, w);
+        addr += 2;
+    }
+}
+
+void test_alu_and_flags() {
+    FlatBus bus;
+    bus.ram_base = 0x000000;
+    bus.ram.assign(0x20000, 0);
+    M68kState s{};
+    s.sr = 0x2700;
+    s.a[7] = 0x008000;
+
+    // 1. ADD overflow + carry + X
+    s.d[0] = 0x7FFFFFFFu;
+    s.d[1] = 1u;
+    uint32_t r = alu::do_add(s, s.d[1], s.d[0], Size::Long);
+    expect(r == 0x80000000u && s.flag_n() && !s.flag_z() && s.flag_v() && !s.flag_c() && !s.flag_x(), "ADD.L signed overflow");
+
+    r = alu::do_add(s, 1u, 0xFFFFFFFFu, Size::Long);
+    expect(r == 0 && !s.flag_n() && s.flag_z() && !s.flag_v() && s.flag_c() && s.flag_x(), "ADD.L carry + zero");
+
+    // 2. ADDX sticky Z
+    s.set_ccr(kFlagZ | kFlagX);
+    r = alu::do_addx(s, 0, 0xFFFFFFFFu, Size::Long);
+    expect(r == 0 && s.flag_z() && s.flag_c() && s.flag_x(), "ADDX.L sticky Z preserved when result==0");
+    r = alu::do_addx(s, 1u, 0, Size::Long);
+    expect(r == 2u && !s.flag_z() && !s.flag_c(), "ADDX.L clears Z when result!=0");
+
+    // 3. SUB borrow
+    r = alu::do_sub(s, 5, 3, Size::Byte);
+    expect(r == 0xFEu && s.flag_n() && !s.flag_z() && !s.flag_v() && s.flag_c() && s.flag_x(), "SUB.B borrow");
+
+    // 4. ABCD / SBCD
+    s.set_ccr(kFlagZ);
+    uint8_t b = alu::do_abcd(s, 0x19u, 0x28u);
+    expect(b == 0x47u && !s.flag_z() && !s.flag_c(), "ABCD 0x28+0x19 == 0x47");
+    s.set_ccr(kFlagZ | kFlagX);
+    b = alu::do_abcd(s, 0x00u, 0x99u);
+    expect(b == 0x00u && s.flag_z() && s.flag_c() && s.flag_x(), "ABCD 0x99+0x00+1 == 0x00 C=1 Z preserved");
+    s.set_ccr(kFlagZ);
+    b = alu::do_sbcd(s, 0x19u, 0x42u);
+    expect(b == 0x23u && !s.flag_z() && !s.flag_c(), "SBCD 0x42-0x19 == 0x23");
+
+    // 5. Shifts & Rotates incl. count==0 and ASL V-flag
+    s.set_flag(kFlagX, true);
+    r = alu::do_shift(s, Opcode::ROXL, 0x1234u, 0, Size::Word);
+    expect(r == 0x1234u && s.flag_c() && s.flag_x() && !s.flag_v(), "ROXL count=0 sets C=X");
+    r = alu::do_shift(s, Opcode::LSL, 0x1234u, 0, Size::Word);
+    expect(r == 0x1234u && !s.flag_c() && s.flag_x(), "LSL count=0 clears C, keeps X");
+    r = alu::do_shift(s, Opcode::ASL, 0x4000u, 2, Size::Word);
+    expect(r == 0 && s.flag_v() && s.flag_c() && s.flag_z(), "ASL.W detects mid-shift MSB flip for V");
+    r = alu::do_shift(s, Opcode::ASR, 0x80u, 4, Size::Byte);
+    expect(r == 0xF8u && s.flag_n() && !s.flag_c(), "ASR.B sign-extends");
+
+    // 6. MULS / MULU / DIVS / DIVU
+    r = alu::do_muls(s, 0xFFFEu, 3);
+    expect(r == 0xFFFFFFFAu && s.flag_n() && !s.flag_v() && !s.flag_c(), "MULS -2 * 3 == -6");
+    s.d[0] = 0x00000017u; // 23
+    expect(alu::do_divu(s, bus, 5, s.d[0], 0x100), "DIVU ok");
+    expect(s.d[0] == 0x00030004u, "DIVU 23/5 => rem=3, q=4");
+    s.d[0] = static_cast<uint32_t>(-23);
+    expect(alu::do_divs(s, bus, 5, s.d[0], 0x100), "DIVS ok");
+    expect(static_cast<int16_t>(s.d[0] & 0xFFFFu) == -4 && static_cast<int16_t>(s.d[0] >> 16) == -3, "DIVS -23/5 => rem=-3, q=-4");
+
+    // 7. MOVEM pre-decrement + post-increment round-trip
+    s.d[0] = 0x11111111u; s.d[3] = 0x33333333u; s.a[2] = 0x00222222u; s.a[7] = 0x008000u;
+    // MOVEM.L D0,D3,A2,-(A7) -> reversed mask: D0=bit15, D3=bit12, A2=bit5 -> 0x9020
+    write_words(bus, 0x1000, {0x48E7u, 0x9020u, 0x4CDFu, 0x0409u}); // MOVEM.L (A7)+, D0,D3,A2
+    s.pc = 0x1000;
+    M68kInterpreter::step(s, bus);
+    expect(s.a[7] == 0x008000u - 12, "MOVEM.L -(A7) adjusts SP by -12");
+    s.d[0] = s.d[3] = s.a[2] = 0;
+    M68kInterpreter::step(s, bus);
+    expect(s.a[7] == 0x008000u && s.d[0] == 0x11111111u && s.d[3] == 0x33333333u && s.a[2] == 0x00222222u,
+           "MOVEM.L round-trip restores D0,D3,A2,A7");
+
+    // 8. Byte-size A7 stack alignment (MOVE.B #$5A, -(A7); MOVE.B (A7)+, D0)
+    write_words(bus, 0x1100, {0x1F3Cu, 0x005Au, 0x101Fu});
+    s.pc = 0x1100; s.a[7] = 0x008000u;
+    M68kInterpreter::step(s, bus);
+    expect(s.a[7] == 0x007FFEu && bus.read8(0x007FFEu) == 0x5Au, "MOVE.B -(A7) steps SP by 2");
+    M68kInterpreter::step(s, bus);
+    expect(s.a[7] == 0x008000u && (s.d[0] & 0xFFu) == 0x5Au, "MOVE.B (A7)+ steps SP by 2");
+
+    // 9. Supervisor <-> User stack swap via SR/RTE & STOP + IRQ wakeup
+    bus.write32(42 * 4, 0x002000u); // TRAP #10
+    bus.write32(28 * 4, 0x002100u); // IRQ4
+    s.ssp = 0x009000u; s.usp = 0x00A000u; s.a[7] = 0x009000u; s.sr = 0x2700u;
+    s.set_sr(0x0000u); // Switch to User mode
+    expect(!s.supervisor() && s.a[7] == 0x00A000u && s.ssp == 0x009000u, "Switch S=1->0 swaps A7 to USP");
+    write_words(bus, 0x1200, {0x4E4Au}); // TRAP #10
+    s.pc = 0x1200;
+    M68kInterpreter::step(s, bus);
+    expect(s.supervisor() && s.pc == 0x002000u && s.usp == 0x00A000u && s.a[7] == 0x009000u - 6, "TRAP #10 swaps to SSP");
+    write_words(bus, 0x2000, {0x4E73u}); // RTE
+    M68kInterpreter::step(s, bus);
+    expect(!s.supervisor() && s.pc == 0x001202u && s.a[7] == 0x00A000u, "RTE restores USP and User mode");
+
+    s.set_sr(0x2700u);
+    write_words(bus, 0x1300, {0x4E72u, 0x2000u}); // STOP #$2000
+    s.pc = 0x1300;
+    M68kInterpreter::step(s, bus);
+    expect(s.stopped && s.sr == 0x2000u, "STOP sets SR and halts until IRQ");
+    s.assert_irq(4);
+    M68kInterpreter::step(s, bus);
+    expect(!s.stopped && s.pc == 0x002100u && s.ipl() == 4, "IRQ4 wakes CPU from STOP");
+
+    if (g_fail == 0) std::cout << "[PASS] m68k unit & flag semantics tests\n";
+}
+
+#ifdef SH_HAS_RECOMPILED
+void diff_test_unit(const char* name, const std::vector<uint8_t>& rom, uint32_t ram_base, size_t ram_sz,
+                    void(*recomp_run)(M68kState&, M68kBus&, int32_t), int32_t total_cycles) {
+    FlatBus bi(ram_sz), br(ram_sz);
+    bi.rom = rom; bi.ram_base = ram_base;
+    br.rom = rom; br.ram_base = ram_base;
+
+    M68kState si{}, sr{};
+    si.reset(bi);
+    sr.reset(br);
+
+    // Run in slices matching frame stepping.
+    // Because recompiled basic blocks yield at block/loop boundaries, catch the single-stepping
+    // interpreter up to the exact same cycle count after each slice to verify bit-exact state.
+    int32_t left = total_cycles;
+    bool irq_sent = false;
+    while (left > 0) {
+        const int32_t step = (left > 2000) ? 2000 : left;
+        const int64_t prev_r = sr.cycles;
+        recomp_run(sr, br, step);
+        const int64_t ran = sr.cycles - prev_r;
+        while (si.cycles < prev_r + ran && !si.halted) {
+            M68kInterpreter::step(si, bi);
+        }
+        if (si.pc != sr.pc || si.sr != sr.sr || si.cycles != sr.cycles || bi.ram != br.ram) {
+            break;
+        }
+        if (!irq_sent && left <= total_cycles / 2) {
+            irq_sent = true;
+            si.assert_irq(4);
+            sr.assert_irq(4);
+        }
+        left -= step;
+    }
+
+    bool ok = true;
+    if (si.pc != sr.pc || si.sr != sr.sr || si.usp != sr.usp || si.ssp != sr.ssp || si.stopped != sr.stopped) ok = false;
+    for (int i = 0; i < 8; ++i) {
+        if (si.d[i] != sr.d[i] || si.a[i] != sr.a[i]) ok = false;
+    }
+    if (bi.ram != br.ram) ok = false;
+
+    if (!ok) {
+        std::cerr << "[FAIL] diff_test " << name << ": state mismatch!\n"
+                  << "  interp: PC=0x" << std::hex << si.pc << " SR=0x" << si.sr << " cyc=" << std::dec << si.cycles << "\n"
+                  << "  recomp: PC=0x" << std::hex << sr.pc << " SR=0x" << sr.sr << " cyc=" << std::dec << sr.cycles << "\n";
+        for (int i = 0; i < 8; ++i) {
+            if (si.d[i] != sr.d[i]) std::cerr << "  D" << i << ": i=" << std::hex << si.d[i] << " r=" << sr.d[i] << std::dec << "\n";
+            if (si.a[i] != sr.a[i]) std::cerr << "  A" << i << ": i=" << std::hex << si.a[i] << " r=" << sr.a[i] << std::dec << "\n";
+        }
+        if (bi.ram != br.ram) std::cerr << "  RAM differs!\n";
+        ++g_fail;
+    } else {
+        std::cout << "[PASS] diff_test " << name << ": bit-exact match (PC=0x" << std::hex << sr.pc
+                  << " SR=0x" << sr.sr << std::dec << " cyc=" << sr.cycles
+                  << " fallbacks=" << sr.fallback_count << ")\n";
+    }
+}
+#endif
+
+} // namespace
+
+int run_m68k_tests(const sh::rom::RomSet& roms) {
+    g_fail = 0;
+    std::cout << "=== Phase 2: 68000 Interpreter & Flag Tests ===\n";
+    test_alu_and_flags();
+
+#ifdef SH_HAS_RECOMPILED
+    std::cout << "=== Phase 2: Differential Tests (Recompiler vs Interpreter) ===\n";
+    diff_test_unit("main68k", roms.main_68k, 0x040000u, 0x10000u, sh_recomp::main68k::run_cycles, 50000);
+    diff_test_unit("sub68k",  roms.sub_68k,  0xC70000u, 0x10000u, sh_recomp::sub68k::run_cycles,  50000);
+#else
+    (void)roms;
+    std::cout << "[INFO] Recompiled differential tests skipped (SH_USE_RECOMPILED=OFF)\n";
+#endif
+
+#ifdef SH_TEST_HARDWARE
+    {
+        std::cout << "=== Phase 3/4: Savestate Determinism Test ===\n";
+        sh::hw::Machine m;
+        m.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+            true
+#else
+            false
+#endif
+        );
+        expect(m.load_rom(roms), "savestate: load_rom failed");
+        for (int f = 0; f < 280; ++f) {
+            m.input().coin1 = (f >= 200 && f < 212);
+            m.input().start = (f >= 230 && f < 242);
+            m.input().fire = false;
+            m.input().stick_x = 0x80;
+            m.input().stick_y = 0x80;
+            m.step_frame();
+        }
+        const auto state = m.save_state();
+        expect(state.size() > 65536, "savestate: unexpectedly small state blob");
+
+        auto run_60 = [&]() {
+            for (int f = 0; f < 60; ++f) {
+                m.input().coin1 = false;
+                m.input().start = false;
+                m.input().fire = ((f & 3) < 2);
+                m.input().stick_x = static_cast<uint8_t>(0x30 + (f % 32));
+                m.input().stick_y = static_cast<uint8_t>(0x70 + (f % 16));
+                m.step_frame();
+            }
+        };
+        run_60();
+        const auto st1 = m.stats();
+        std::vector<uint32_t> fb1(m.framebuffer(), m.framebuffer() + 320 * 224);
+
+        expect(m.load_state(state), "savestate: load_state failed");
+        run_60();
+        const auto st2 = m.stats();
+        std::vector<uint32_t> fb2(m.framebuffer(), m.framebuffer() + 320 * 224);
+
+        const bool exact = (fb1 == fb2) &&
+                           (st1.main_pc == st2.main_pc) &&
+                           (st1.sub_pc == st2.sub_pc) &&
+                           (st1.z80_pc == st2.z80_pc) &&
+                           (st1.pcm_active_ticks == st2.pcm_active_ticks) &&
+                           (st1.frames == st2.frames);
+        expect(exact, "savestate: post-load replay diverged from original run");
+        if (exact) {
+            std::cout << "[PASS] savestate round-trip: bit-exact (" << state.size()
+                      << " bytes, frames=" << st2.frames << ", pcm_ticks=" << st2.pcm_active_ticks << ")\n";
+        }
+    }
+#endif
+    return g_fail;
+}

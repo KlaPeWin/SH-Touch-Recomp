@@ -1,0 +1,46 @@
+# BYOR / Clean-Room: never commit ROMs, extracted assets, or generated code
+generated/
+*.zip
+roms/
+*.bin
+*.rom
+*.ic*
+*.epr*
+
+# Build outputs
+build/
+build-*/
+out/
+*.exe
+*.dll
+*.so
+*.a
+*.o
+*.obj
+*.lib
+*.pdb
+
+# Test dumps & screenshots
+*.ppm
+*.png
+*.wav
+*.log
+fallback*.txt
+seeds*.txt
+
+# Android / Gradle local files
+android/local.properties
+android/.gradle/
+android/app/build/
+android/app/.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
