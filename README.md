@@ -1,14 +1,18 @@
 # SH Touch Recomp
 
-Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save slots and optional CRT effects. The project includes a static Motorola 68000 recompiler, an interpreter and a Windows test harness.
+Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save slots and optional CRT effects. The project includes a static Motorola 68000 recompiler, an interpreter, a Windows port and a separate test harness.
 
 **Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
-## [Download v0.5.2 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.2)
+## [Download v0.5.3 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.3)
 
-Install **SH-Touch-Recomp-0.5.2-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
+Install **SH-Touch-Recomp-0.5.3-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
 
 ![SH Touch Recomp](docs/quiver/header.webp)
+
+### Fixed in 0.5.3
+
+Fixed a one-pixel seam at the road edges in widescreen mode. The original 4:3 view is unchanged.
 
 ### Fixed in 0.5.2
 
@@ -67,6 +71,8 @@ You can also bring your own audio tracks (MP3, OGG, FLAC or WAV) for three separ
 The app follows the device language and defaults to English. On Android 13 and later, you can also choose an app language in Android settings. The interface supports English, German, Japanese, Simplified Chinese, Vietnamese, Korean, Polish, French, Portuguese and Spanish. The original game text is unchanged. Low-level ROM diagnostics may appear in English.
 
 ## Windows build
+
+The **sh_pc** target builds the Windows preview with SDL2 and OpenGL 3.3. It supports gamepads, flight sticks, keyboard and mouse. On a gamepad, press Back to insert a coin, A to start or fire, and Start to open the pause menu. Physical flight stick testing is still pending. The separate **sh_desktop** target remains available for testing.
 
 The PowerShell script expects MSYS2 MinGW64 with GCC, zlib and SDL2 under `C:\msys64\mingw64`. It uses the CMake and Ninja tools from Visual Studio 2022 Build Tools. If your installation differs, adjust the paths in `scripts/build_win.ps1`. Run the following commands from the repository root.
 
