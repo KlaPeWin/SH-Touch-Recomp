@@ -73,6 +73,10 @@ int main(int argc, char** argv) {
     std::string dump_sub_fb;
     std::string dump_vram;
     bool force_interp = false;
+    int ws_width = 0;
+    int render_scale = 1;
+    bool no_cull_fix = false;
+    float interp_alpha = -1.0f;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -89,6 +93,10 @@ int main(int argc, char** argv) {
         else if (a == "--fire-frames" && i + 1 < argc) fire_frames = std::atoi(argv[++i]);
         else if (a == "--stick-x" && i + 1 < argc) stick_x_opt = static_cast<int>(std::strtol(argv[++i], nullptr, 0));
         else if (a == "--stick-y" && i + 1 < argc) stick_y_opt = static_cast<int>(std::strtol(argv[++i], nullptr, 0));
+        else if (a == "--widescreen" && i + 1 < argc) ws_width = std::atoi(argv[++i]);
+        else if (a == "--scale" && i + 1 < argc) render_scale = std::atoi(argv[++i]);
+        else if (a == "--no-cull-fix") no_cull_fix = true;
+        else if (a == "--interp" && i + 1 < argc) interp_alpha = static_cast<float>(std::atof(argv[++i]));
         else if (a == "--interpreter") force_interp = true;
     }
 
@@ -103,6 +111,14 @@ int main(int argc, char** argv) {
     if (!machine.load_rom(rom_res.roms)) {
         std::cerr << "[ERR] Failed to initialize machine\n";
         return 1;
+    }
+    if (ws_width > 0 || render_scale != 1 || no_cull_fix) {
+        sh::video::VideoConfig vcfg;
+        vcfg.widescreen = (ws_width > 320);
+        vcfg.logical_width = (ws_width > 320) ? ws_width : 320;
+        vcfg.scale = render_scale;
+        machine.set_video_config(vcfg);
+        machine.set_widescreen_culling_fix(!no_cull_fix);
     }
 
     // Headless verification mode
@@ -145,8 +161,13 @@ int main(int argc, char** argv) {
                     machine.memory().display_enable ? 1 : 0);
 
         if (!dump_frame.empty()) {
-            if (save_ppm(dump_frame, machine.framebuffer(), 320, 224)) {
-                std::cout << "Saved frame: " << dump_frame << "\n";
+            if (interp_alpha >= 0.0f) {
+                machine.render_interpolated(interp_alpha);
+            }
+            const int fw = machine.framebuffer_width();
+            const int fh = machine.framebuffer_height();
+            if (save_ppm(dump_frame, machine.framebuffer(), fw, fh)) {
+                std::cout << "Saved frame: " << dump_frame << " (" << fw << "x" << fh << ")\n";
             }
         }
         if (!dump_audio.empty()) {
@@ -191,7 +212,9 @@ int main(int argc, char** argv) {
                                        960, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN);
     SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0"); // nearest-neighbor default
-    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, 320, 224);
+    int tex_w = machine.framebuffer_width();
+    int tex_h = machine.framebuffer_height();
+    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, tex_w, tex_h);
 
     SDL_AudioSpec want{}, have{};
     want.freq = sh::hw::Machine::kSampleRate;
@@ -204,17 +227,51 @@ int main(int argc, char** argv) {
     bool running = true;
     bool linear = false;
     bool mouse_stick = false;
+    bool widescreen_on = (ws_width > 320);
+    int cur_scale = std::clamp(render_scale, 1, 3);
+    bool cull_fix_on = !no_cull_fix;
     uint32_t fps_timer = SDL_GetTicks();
     uint32_t fps_frames = 0;
+
+    auto sync_video_to_window = [&]() {
+        int ww = 0, wh = 0;
+        SDL_GetRendererOutputSize(ren, &ww, &wh);
+        sh::video::VideoConfig vcfg;
+        vcfg.widescreen = widescreen_on;
+        vcfg.scale = cur_scale;
+        if (widescreen_on && ww > 0 && wh > 0) {
+            const float ar = std::clamp(static_cast<float>(ww) / static_cast<float>(wh), 4.0f / 3.0f, 21.0f / 9.0f);
+            vcfg.logical_width = (static_cast<int>(std::lround(320.0f * (ar / (4.0f / 3.0f)))) / 2) * 2;
+        } else {
+            vcfg.logical_width = 320;
+        }
+        machine.set_video_config(vcfg);
+        machine.set_widescreen_culling_fix(cull_fix_on);
+    };
 
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
+            else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                if (widescreen_on) sync_video_to_window();
+            }
             else if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
                 switch (ev.key.keysym.sym) {
                     case SDLK_ESCAPE: running = false; break;
                     case SDLK_m: mouse_stick = !mouse_stick; break;
+                    case SDLK_w:
+                        widescreen_on = !widescreen_on;
+                        sync_video_to_window();
+                        break;
+                    case SDLK_h:
+                        cur_scale = (cur_scale % 3) + 1;
+                        sync_video_to_window();
+                        break;
+                    case SDLK_c:
+                        cull_fix_on = !cull_fix_on;
+                        machine.set_widescreen_culling_fix(cull_fix_on);
+                        break;
                     case SDLK_f:
                         linear = !linear;
                         SDL_SetTextureScaleMode(tex, linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
@@ -223,7 +280,8 @@ int main(int argc, char** argv) {
                         machine.layers().road = !machine.layers().road;
                         break;
                     case SDLK_F2:
-                        save_ppm("screenshot.ppm", machine.framebuffer(), 320, 224);
+                        save_ppm("screenshot.ppm", machine.framebuffer(),
+                                 machine.framebuffer_width(), machine.framebuffer_height());
                         std::cout << "Saved screenshot.ppm\n";
                         break;
                     case SDLK_F3:
@@ -272,21 +330,32 @@ int main(int argc, char** argv) {
                            static_cast<uint32_t>(machine.audio_frame_count() * 2 * sizeof(int16_t)));
         }
 
-        SDL_UpdateTexture(tex, nullptr, machine.framebuffer(), 320 * sizeof(uint32_t));
+        const int fw = machine.framebuffer_width();
+        const int fh = machine.framebuffer_height();
+        if (fw != tex_w || fh != tex_h) {
+            SDL_DestroyTexture(tex);
+            tex_w = fw;
+            tex_h = fh;
+            tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, tex_w, tex_h);
+            SDL_SetTextureScaleMode(tex, linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+        }
+        SDL_UpdateTexture(tex, nullptr, machine.framebuffer(), fw * sizeof(uint32_t));
         int ww = 0, wh = 0;
         SDL_GetRendererOutputSize(ren, &ww, &wh);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
-        // 4:3 aspect fit
+        // Aspect fit using logical aspect ratio (supports both 4:3 and auto-widescreen up to 21:9)
+        const float target_ar = (static_cast<float>(machine.video_config().logical_width) / 224.0f) *
+                                (224.0f * (4.0f / 3.0f) / 320.0f);
         SDL_Rect dst{};
-        if (ww * 3 > wh * 4) {
+        if (static_cast<float>(ww) > static_cast<float>(wh) * target_ar) {
             dst.h = wh;
-            dst.w = (wh * 4) / 3;
+            dst.w = static_cast<int>(std::lround(static_cast<float>(wh) * target_ar));
             dst.x = (ww - dst.w) / 2;
             dst.y = 0;
         } else {
             dst.w = ww;
-            dst.h = (ww * 3) / 4;
+            dst.h = static_cast<int>(std::lround(static_cast<float>(ww) / target_ar));
             dst.x = 0;
             dst.y = (wh - dst.h) / 2;
         }
@@ -297,10 +366,10 @@ int main(int argc, char** argv) {
         const uint32_t now = SDL_GetTicks();
         if (now - fps_timer >= 1000) {
             const auto st = machine.stats();
-            char title[160];
+            char title[200];
             std::snprintf(title, sizeof(title),
-                          "Space Harrier Recomp | %u FPS | %s | Main FB:%llu Sub FB:%llu | SND:%u",
-                          fps_frames, machine.use_recompiled() ? "RECOMP" : "INTERP",
+                          "Space Harrier Recomp | %u FPS | %dx%d | %s | Main FB:%llu Sub FB:%llu | SND:%u",
+                          fps_frames, fw, fh, machine.use_recompiled() ? "RECOMP" : "INTERP",
                           static_cast<unsigned long long>(st.main_fallbacks),
                           static_cast<unsigned long long>(st.sub_fallbacks), st.sound_cmds);
             SDL_SetWindowTitle(win, title);

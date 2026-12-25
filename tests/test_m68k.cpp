@@ -305,6 +305,163 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
                       << " bytes, frames=" << st2.frames << ", pcm_ticks=" << st2.pcm_active_ticks << ")\n";
         }
     }
+
+    // Road Widescreen Invariance Test
+    {
+        std::cout << "=== Stage 1: Road Widescreen Bit-Exact Invariance Test ===\n";
+        sh::hw::Machine m;
+        m.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+            true
+#else
+            false
+#endif
+        );
+        expect(m.load_rom(roms), "road_ws: load_rom failed");
+        for (int f = 0; f < 320; ++f) {
+            m.input().coin1 = (f >= 120 && f < 132);
+            m.input().start = (f >= 150 && f < 162);
+            m.input().stick_x = 0x80;
+            m.input().stick_y = 0x80;
+            m.step_frame();
+        }
+        sh::video::RoadRenderer road;
+        road.set_rom(roms.road);
+        std::vector<uint16_t> fb_43(320 * 224, 0);
+        std::vector<uint16_t> fb_ws(560 * 224, 0);
+        road.draw(m.memory().road_ram.data(), fb_43.data(), false);
+        road.draw(m.memory().road_ram.data(), fb_43.data(), true);
+        road.draw(m.memory().road_ram.data(), nullptr, 1.0f, fb_ws.data(), 560, 1, false);
+        road.draw(m.memory().road_ram.data(), nullptr, 1.0f, fb_ws.data(), 560, 1, true);
+
+        int mismatches = 0;
+        int first_y = -1, first_x = -1;
+        uint16_t first_a = 0, first_b = 0;
+        for (int y = 0; y < 224; ++y) {
+            for (int x = 0; x < 320; ++x) {
+                const uint16_t a = fb_43[y * 320 + x];
+                const uint16_t b = fb_ws[y * 560 + (x + 120)];
+                if (a != b) {
+                    if (mismatches == 0) {
+                        first_y = y; first_x = x; first_a = a; first_b = b;
+                    }
+                    ++mismatches;
+                }
+            }
+        }
+        size_t left_nz = 0, right_nz = 0;
+        for (int y = 0; y < 224; ++y) {
+            for (int x = 0; x < 120; ++x) if (fb_ws[y * 560 + x] != 0) ++left_nz;
+            for (int x = 440; x < 560; ++x) if (fb_ws[y * 560 + x] != 0) ++right_nz;
+        }
+        expect(mismatches == 0, "road_ws: columns 0..319 differed from 4:3 hardware loop");
+        expect(left_nz > 0 && right_nz > 0, "road_ws: widescreen wings were empty");
+        if (mismatches == 0 && left_nz > 0 && right_nz > 0) {
+            std::cout << "[PASS] road_widescreen_invariance: bit-exact on 320x224 (wings left="
+                      << left_nz << " right=" << right_nz << " px)\n";
+        } else {
+            std::cerr << "[INFO] road_ws mismatches=" << mismatches
+                      << " first=(" << first_x << "," << first_y << ") 43=0x"
+                      << std::hex << first_a << " ws=0x" << first_b << std::dec << "\n";
+        }
+    }
+
+    // Widescreen Hi-Res + Stage 2 Culling Fix Test
+    {
+        std::cout << "=== Stage 1+2: Widescreen Hi-Res (1120x448) & Culling Fix Test ===\n";
+        sh::hw::Machine m;
+        m.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+            true
+#else
+            false
+#endif
+        );
+        expect(m.load_rom(roms), "ws_hires: load_rom failed");
+        sh::video::VideoConfig cfg;
+        cfg.widescreen = true;
+        cfg.logical_width = 560;
+        cfg.scale = 2;
+        m.set_video_config(cfg);
+        m.set_widescreen_culling_fix(true);
+        expect(m.framebuffer_width() == 1120 && m.framebuffer_height() == 448,
+               "ws_hires: unexpected framebuffer dimensions");
+
+        for (int f = 0; f < 420; ++f) {
+            m.input().coin1 = (f >= 120 && f < 132);
+            m.input().start = (f >= 150 && f < 162);
+            m.input().fire = (f >= 240 && ((f & 3) < 2));
+            m.input().stick_x = static_cast<uint8_t>(f < 300 ? 0x40 : 0xC0);
+            m.input().stick_y = 0x78;
+            m.step_frame();
+        }
+        const auto st = m.stats();
+        expect(st.main_fallbacks == 0 && st.sub_fallbacks == 0,
+               "ws_hires: unexpected fallback during Stage 1 widescreen gameplay");
+        const uint32_t* fb = m.framebuffer();
+        size_t left_lit = 0, right_lit = 0;
+        for (int y = 0; y < 448; ++y) {
+            for (int x = 0; x < 240; ++x) if ((fb[y * 1120 + x] & 0x00FFFFFFu) != 0) ++left_lit;
+            for (int x = 880; x < 1120; ++x) if ((fb[y * 1120 + x] & 0x00FFFFFFu) != 0) ++right_lit;
+        }
+        expect(left_lit > 1000 && right_lit > 1000, "ws_hires: wings appear blank");
+        if (st.main_fallbacks == 0 && st.sub_fallbacks == 0 && left_lit > 1000 && right_lit > 1000) {
+            std::cout << "[PASS] ws_hires_cull_fix: 1120x448 main_fb=0 sub_fb=0 (left="
+                      << left_lit << " right=" << right_lit << " lit px)\n";
+        }
+    }
+
+    // Frame Interpolation Test (60 -> N Hz)
+    {
+        std::cout << "=== High Refresh: 60->N Hz Frame Interpolation Test ===\n";
+        sh::hw::Machine m;
+        m.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+            true
+#else
+            false
+#endif
+        );
+        expect(m.load_rom(roms), "interp: load_rom failed");
+        sh::video::VideoConfig cfg;
+        cfg.widescreen = true;
+        cfg.logical_width = 504;
+        cfg.scale = 2;
+        m.set_video_config(cfg);
+
+        for (int f = 0; f < 340; ++f) {
+            m.input().coin1 = (f >= 120 && f < 132);
+            m.input().start = (f >= 150 && f < 162);
+            m.input().stick_x = 0x38;
+            m.input().stick_y = 0x78;
+            m.step_frame();
+        }
+        const size_t px_count = static_cast<size_t>(m.framebuffer_width()) *
+                                static_cast<size_t>(m.framebuffer_height());
+        std::vector<uint32_t> fb_prev(m.framebuffer(), m.framebuffer() + px_count);
+
+        m.step_frame();
+        std::vector<uint32_t> fb_curr(m.framebuffer(), m.framebuffer() + px_count);
+
+        m.render_interpolated(0.5f);
+        std::vector<uint32_t> fb_mid(m.framebuffer(), m.framebuffer() + px_count);
+
+        m.render_interpolated(1.0f);
+        std::vector<uint32_t> fb_one(m.framebuffer(), m.framebuffer() + px_count);
+
+        size_t diff_prev = 0, diff_curr = 0;
+        for (size_t i = 0; i < px_count; ++i) {
+            if (fb_mid[i] != fb_prev[i]) ++diff_prev;
+            if (fb_mid[i] != fb_curr[i]) ++diff_curr;
+        }
+        const bool one_exact = (fb_one == fb_curr);
+        expect(one_exact, "interp: alpha=1.0 did not match native render()");
+        expect(diff_prev > 0 && diff_curr > 0, "interp: alpha=0.5 matched prev or curr identically");
+        if (one_exact && diff_prev > 0 && diff_curr > 0) {
+            std::cout << "[PASS] frame_interpolation: alpha=0.5 distinct (diff_prev="
+                      << diff_prev << " diff_curr=" << diff_curr << "), alpha=1.0 exact\n";
+        }
+    }
 #endif
     return g_fail;
 }

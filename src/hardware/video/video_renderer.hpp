@@ -10,29 +10,70 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace sh::video {
+
+struct VideoConfig {
+    int logical_width = 320; // Even, clamped to [320, 560] (4:3 .. 21:9)
+    int scale = 1;           // 1 (224p), 2 (448p Hi-Res), 3 (672p Hi-Res)
+    bool widescreen = false; // Enables wide road/tilemap & 12-bit signed sprite X
+};
+
+struct VideoSnapshot {
+    std::array<uint8_t, hw::BoardMemory::kRoadRamSize> road_ram{};
+    std::array<uint8_t, hw::BoardMemory::kSpriteRamSize> sprite_ram{};
+    std::array<uint8_t, hw::BoardMemory::kTextRamSize> text_ram{};
+    bool display_enable = false;
+    bool screen_flip = false;
+    bool tilemap_rowscroll = false;
+    bool tilemap_colscroll = false;
+    bool valid = false;
+};
 
 class VideoRenderer {
 public:
     static constexpr int kWidth = 320;
     static constexpr int kHeight = 224;
 
+    VideoRenderer();
+
     void init(const rom::RomSet& roms);
+    void set_config(const VideoConfig& cfg);
+    const VideoConfig& config() const { return cfg_; }
+
     void render(const hw::BoardMemory& mem, const hw::LayerMask& layers);
+    void render_interpolated(const VideoSnapshot& prev,
+                             const hw::BoardMemory& curr,
+                             const hw::LayerMask& layers,
+                             float alpha);
+
+    int width() const { return out_w_; }
+    int height() const { return out_h_; }
+    int logical_width() const { return cfg_.logical_width; }
+    int scale() const { return cfg_.scale; }
 
     const uint32_t* framebuffer() const { return fb_.data(); }
-    static constexpr size_t framebuffer_bytes() { return kWidth * kHeight * sizeof(uint32_t); }
+    size_t framebuffer_bytes() const { return fb_.size() * sizeof(uint32_t); }
 
 private:
+    void render_impl(const VideoSnapshot* prev,
+                     const hw::BoardMemory& mem,
+                     const hw::LayerMask& layers,
+                     float alpha);
+
     Palette palette_;
     TilemapRenderer tilemap_;
     RoadRenderer road_;
     SpriteRenderer sprites_;
 
-    std::array<uint16_t, kWidth * kHeight> pal_fb_{};
-    std::array<uint32_t, kWidth * kHeight> fb_{};
-    std::array<uint8_t, kWidth * kHeight> pri_{};
+    VideoConfig cfg_{};
+    int out_w_ = kWidth;
+    int out_h_ = kHeight;
+
+    std::vector<uint16_t> pal_fb_;
+    std::vector<uint32_t> fb_;
+    std::vector<uint8_t> pri_;
 };
 
 } // namespace sh::video

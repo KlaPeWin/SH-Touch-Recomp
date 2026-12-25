@@ -7,6 +7,8 @@ namespace sh::video {
 
 // Exact port of MAME segaic16_video_device TILEMAP_HANGON (4 pages, 3bpp 8x8 tiles).
 // Outputs 16-bit palette indices into pal_fb and priority masks into pri_buf.
+// Supports widescreen horizontal extension (logical_w > 320), Hi-Res scaling (scale > 1),
+// and smooth scroll interpolation between prev_text_ram and text_ram.
 class TilemapRenderer {
 public:
     static constexpr int kWidth = 320;
@@ -14,7 +16,6 @@ public:
 
     void set_tiles(std::span<const uint8_t> tiles_8bpp);
 
-    // which = 0 -> Foreground (0xE9E/0xFF8/0xF24), which = 1 -> Background (0xE9C/0xFFA/0xF26)
     void draw_tilemap(int which,
                       const uint8_t* tile_ram,
                       const uint8_t* text_ram,
@@ -26,10 +27,32 @@ public:
                       uint16_t* pal_fb,
                       uint8_t* pri_buf) const;
 
+    void draw_tilemap(int which,
+                      const uint8_t* tile_ram,
+                      const uint8_t* text_ram,
+                      const uint8_t* prev_text_ram,
+                      float alpha,
+                      bool rowscroll,
+                      bool colscroll,
+                      bool flip,
+                      uint8_t target_category,
+                      uint8_t pri_mark,
+                      uint16_t* pal_fb,
+                      uint8_t* pri_buf,
+                      int logical_w,
+                      int scale) const;
+
     void draw_text(const uint8_t* text_ram,
                    bool flip,
                    uint16_t* pal_fb,
                    uint8_t* pri_buf) const;
+
+    void draw_text(const uint8_t* text_ram,
+                   bool flip,
+                   uint16_t* pal_fb,
+                   uint8_t* pri_buf,
+                   int logical_w,
+                   int scale) const;
 
 private:
     static uint16_t read_be16(const uint8_t* p, size_t off) {

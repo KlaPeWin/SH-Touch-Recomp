@@ -47,9 +47,18 @@ public:
     InputState& input() { return mem_.input; }
     LayerMask& layers() { return layers_; }
 
-    // Execute one 60 Hz arcade frame: renders 320x224 RGBA framebuffer and kSamplesPerFrame stereo samples
+    // Execute one 60 Hz arcade frame: renders RGBA framebuffer and kSamplesPerFrame stereo samples
     void step_frame();
 
+    // Runtime display configuration (Hi-Res scale, auto-widescreen width, Stage 2 culling fix)
+    void set_video_config(const video::VideoConfig& cfg);
+    void set_widescreen_culling_fix(bool enable);
+    bool widescreen_culling_fix() const { return widescreen_culling_fix_; }
+    const video::VideoConfig& video_config() const { return video_.config(); }
+    void render_interpolated(float alpha);
+
+    int framebuffer_width() const { return video_.width(); }
+    int framebuffer_height() const { return video_.height(); }
     const uint32_t* framebuffer() const { return video_.framebuffer(); }
     const int16_t* audio_buffer() const { return audio_buf_.data(); }
     size_t audio_frame_count() const { return audio_frames_generated_; }
@@ -89,7 +98,13 @@ private:
     SoundBus sound_bus_{};
 
     video::VideoRenderer video_{};
+    video::VideoConfig video_cfg_{};
+    video::VideoSnapshot prev_snapshot_{};
+    bool widescreen_culling_fix_ = true;
     LayerMask layers_{};
+
+    void sync_widescreen_margin();
+    void capture_snapshot();
 
     std::vector<int16_t> audio_buf_;
     size_t audio_frames_generated_ = 0;

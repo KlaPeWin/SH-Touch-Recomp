@@ -125,6 +125,47 @@ void Machine::reset() {
     audio_frames_generated_ = 0;
     audio_acc_ = 0;
     frame_count_ = 0;
+    prev_snapshot_.valid = false;
+    sync_widescreen_margin();
+}
+
+void Machine::sync_widescreen_margin() {
+    if (video_cfg_.widescreen && widescreen_culling_fix_) {
+        const int pad = (video_cfg_.logical_width - video::VideoRenderer::kWidth) / 2;
+        main_cpu_.widescreen_margin_px = static_cast<int16_t>(std::clamp(pad + 48, 0, 256));
+    } else {
+        main_cpu_.widescreen_margin_px = 0;
+    }
+}
+
+void Machine::capture_snapshot() {
+    prev_snapshot_.road_ram = mem_.road_ram;
+    prev_snapshot_.sprite_ram = mem_.sprite_ram;
+    prev_snapshot_.text_ram = mem_.text_ram;
+    prev_snapshot_.display_enable = mem_.display_enable;
+    prev_snapshot_.screen_flip = mem_.screen_flip;
+    prev_snapshot_.tilemap_rowscroll = mem_.tilemap_rowscroll;
+    prev_snapshot_.tilemap_colscroll = mem_.tilemap_colscroll;
+    prev_snapshot_.valid = (frame_count_ > 0);
+}
+
+void Machine::set_video_config(const video::VideoConfig& cfg) {
+    video_.set_config(cfg);
+    video_cfg_ = video_.config();
+    sync_widescreen_margin();
+    if (roms_) {
+        video_.render(mem_, layers_);
+    }
+}
+
+void Machine::set_widescreen_culling_fix(bool enable) {
+    widescreen_culling_fix_ = enable;
+    sync_widescreen_margin();
+}
+
+void Machine::render_interpolated(float alpha) {
+    if (!roms_) return;
+    video_.render_interpolated(prev_snapshot_, mem_, layers_, alpha);
 }
 
 void Machine::set_use_recompiled(bool enable) {
@@ -133,6 +174,9 @@ void Machine::set_use_recompiled(bool enable) {
 
 void Machine::step_frame() {
     if (!roms_) return;
+
+    capture_snapshot();
+    sync_widescreen_margin();
 
     constexpr int kScanlines = 262;
     constexpr int32_t kMainCycPerLine = 636;  // ~10 MHz / 60 / 262
@@ -442,6 +486,8 @@ bool Machine::load_state(std::span<const uint8_t> data) {
 
     audio_buf_.assign(kSamplesPerFrame * 2, 0);
     audio_frames_generated_ = 0;
+    prev_snapshot_.valid = false;
+    sync_widescreen_margin();
     video_.render(mem_, layers_);
     return true;
 }
