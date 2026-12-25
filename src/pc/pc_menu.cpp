@@ -40,10 +40,6 @@ bool preset_matches(const PcConfig& cfg, const PresetDef& p) {
            near_eq(cfg.vol_pcm, p.pcm) && near_eq(cfg.vol_custom_bgm, p.bgm);
 }
 
-std::string btn_str(int idx) {
-    return (idx < 0) ? "UNBOUND" : ("BTN " + std::to_string(idx));
-}
-
 std::string pct_str(float v) {
     char buf[16];
     std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(v * 100.0f + 0.5f));
@@ -199,12 +195,11 @@ void PcMenu::build_items(PcConfig& cfg, PcInputManager& input, const MenuCallbac
                     else ref = std::max(-1, ref + d);
                 }, nullptr});
         };
-        add_btn("BTN FIRE (+RT)",  kCaptureFire,     cfg.btn_fire);
-        add_btn("BTN AUTO-FIRE",   kCaptureAutoFire, cfg.btn_autofire);
-        add_btn("BTN COIN",        kCaptureCoin,     cfg.btn_coin);
-        add_btn("BTN START",       kCaptureStart,    cfg.btn_start);
-        add_btn("BTN MENU",        kCaptureMenu,     cfg.btn_menu);
-        add_btn("BTN MODE TOGGLE", kCaptureMode,     cfg.btn_mode_toggle);
+        add_btn("BTN FIRE / START (+RT)", kCaptureFire,     cfg.btn_fire);
+        add_btn("BTN AUTO-FIRE",          kCaptureAutoFire, cfg.btn_autofire);
+        add_btn("BTN COIN",               kCaptureCoin,     cfg.btn_coin);
+        add_btn("BTN MENU",               kCaptureMenu,     cfg.btn_menu);
+        add_btn("BTN MODE TOGGLE",        kCaptureMode,     cfg.btn_mode_toggle);
 
         items.push_back({"RESET BINDINGS", input.is_game_controller() ? "XINPUT" : "FLIGHTSTICK", false, 0.0f, false,
             [&](int) {

@@ -86,6 +86,7 @@ public:
     void sample_gameplay(PcConfig& cfg,
                          int win_w, int win_h,
                          float dt,
+                         bool in_game,
                          sh::hw::InputState& out_input,
                          ActionEdges& out_edges);
 

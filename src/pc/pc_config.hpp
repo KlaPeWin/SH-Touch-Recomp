@@ -49,13 +49,13 @@ struct PcConfig {
     bool  invert_x             = false;
     bool  invert_y             = false;
 
-    // Remappable joystick button indices (-1 = unbound)
+    // Remappable joystick button indices (-1 = unbound; Fire/A also acts as Start outside gameplay)
     int btn_fire        = 0;
     int btn_autofire    = 1;
     int btn_coin        = 2;
-    int btn_start       = 3;
-    int btn_menu        = 4;
-    int btn_mode_toggle = 5;
+    int btn_start       = -1;
+    int btn_menu        = 3;
+    int btn_mode_toggle = 4;
 
     // Display
     bool      fullscreen           = false;

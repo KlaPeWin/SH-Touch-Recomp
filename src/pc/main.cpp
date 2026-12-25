@@ -382,7 +382,7 @@ int main(int argc, char** argv) {
             int steps = 0;
             while (logic_acc >= kLogicDt && steps < 3) {
                 sh::pc::ActionEdges edges;
-                input.sample_gameplay(cfg, ww, wh, static_cast<float>(kLogicDt), machine.input(), edges);
+                input.sample_gameplay(cfg, ww, wh, static_cast<float>(kLogicDt), machine.is_in_game(), machine.input(), edges);
                 if (edges.fullscreen_toggle) {
                     cfg.fullscreen = !cfg.fullscreen;
                     apply_display_cfg();

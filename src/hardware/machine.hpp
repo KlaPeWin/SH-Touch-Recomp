@@ -96,6 +96,7 @@ public:
     BgmState bgm_state() const { return bgm_state_; }
     uint32_t bgm_state_seq() const { return bgm_seq_; }
     uint8_t last_z80_latch() const { return sound_bus_.latch; }
+    bool is_in_game() const { return (mem_.main_ram[0x0408] | mem_.main_ram[0x0409]) != 0u; }
 
     int framebuffer_width() const { return video_.width(); }
     int framebuffer_height() const { return video_.height(); }

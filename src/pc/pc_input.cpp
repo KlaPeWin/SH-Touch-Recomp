@@ -277,7 +277,7 @@ void PcInputManager::update_menu_nav(const PcConfig& cfg, float dt, MenuNavEvent
 
     const bool cur_confirm = gc_ ? (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_A) != 0 || read_button(cfg.btn_fire))
                                  : read_button(cfg.btn_fire);
-    const bool cur_back    = gc_ ? (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_B) != 0)
+    const bool cur_back    = gc_ ? (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_B) != 0 || read_button(cfg.btn_menu))
                                  : (read_button(cfg.btn_menu) || read_button(cfg.btn_coin));
     const bool cur_tprev   = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) != 0;
     const bool cur_tnext   = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) != 0;
@@ -322,6 +322,7 @@ void PcInputManager::update_menu_nav(const PcConfig& cfg, float dt, MenuNavEvent
 void PcInputManager::sample_gameplay(PcConfig& cfg,
                                      int win_w, int win_h,
                                      float dt,
+                                     bool in_game,
                                      sh::hw::InputState& out_input,
                                      ActionEdges& out_edges) {
     out_edges = pending_edges_;
@@ -425,9 +426,8 @@ void PcInputManager::sample_gameplay(PcConfig& cfg,
     telemetry_.adc_y = out_input.stick_y;
 
     out_input.coin1   = (keys[SDL_SCANCODE_5] != 0) || read_button(cfg.btn_coin);
-    out_input.start   = (keys[SDL_SCANCODE_1] != 0) || read_button(cfg.btn_start);
     out_input.service = (keys[SDL_SCANCODE_9] != 0);
-    out_input.test    = (keys[SDL_SCANCODE_F9] != 0 && false); // F9 reserved for Quick-Load
+    out_input.test    = false; // F9 reserved for Quick-Load
 
     const bool rt_fire = gc_ && (SDL_GameControllerGetAxis(gc_, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 10000);
     const bool raw_fire = (keys[SDL_SCANCODE_SPACE] != 0) ||
@@ -436,6 +436,9 @@ void PcInputManager::sample_gameplay(PcConfig& cfg,
                           rt_fire ||
                           ((cfg.control_mode == PcControlMode::MouseDirect ||
                             cfg.control_mode == PcControlMode::MouseRelative) && mouse_fire);
+
+    // Fire / A automatically acts as Start when not yet in active gameplay
+    out_input.start = (keys[SDL_SCANCODE_1] != 0) || read_button(cfg.btn_start) || (!in_game && raw_fire);
 
     // 15 Hz pulse (2 frames ON / 2 frames OFF at 60 Hz) matches arcade max fire rate
     const bool pulse = ((autofire_phase_++ & 3u) < 2u);

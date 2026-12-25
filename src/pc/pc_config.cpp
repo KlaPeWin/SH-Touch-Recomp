@@ -73,12 +73,12 @@ void PcConfig::reset_bindings() {
     expo = 0.25f;
     invert_x = false;
     invert_y = false;
-    btn_fire = 0;
+    btn_fire = 0;        // Trigger (also acts as Start on title screen)
     btn_autofire = 1;
     btn_coin = 2;
-    btn_start = 3;
-    btn_menu = 4;
-    btn_mode_toggle = 5;
+    btn_start = -1;
+    btn_menu = 3;
+    btn_mode_toggle = 4;
 }
 
 void PcConfig::apply_xinput_defaults() {
@@ -89,11 +89,11 @@ void PcConfig::apply_xinput_defaults() {
     expo = 0.25f;
     invert_x = false;
     invert_y = false;
-    btn_fire = 0;        // A (plus analog RT trigger)
+    btn_fire = 0;        // A (plus analog RT trigger; also acts as Start on title screen)
     btn_autofire = 2;    // X
     btn_coin = 6;        // Back / View
-    btn_start = 7;       // Start / Menu
-    btn_menu = 4;        // LB
+    btn_start = -1;      // Auto via A/Fire
+    btn_menu = 7;        // Start / Menu
     btn_mode_toggle = 5; // RB
 }
 
