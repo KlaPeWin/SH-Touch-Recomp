@@ -80,28 +80,20 @@ void VideoRenderer::render_impl(const VideoSnapshot* prev,
                    cfg_.logical_width, cfg_.scale, false);
     }
 
-    // 2. Background tilemap (which = 1): category 0 -> 0x01, category 1 -> 0x02
+    // 2. Background tilemap (which = 1): combined pass (cat0 -> 0x01, cat1 -> 0x02)
     if (layers.tile_bg) {
-        tilemap_.draw_tilemap(1, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
-                              mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
-                              0, 0x01u, pal_fb_.data(), pri_.data(),
-                              cfg_.logical_width, cfg_.scale);
-        tilemap_.draw_tilemap(1, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
-                              mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
-                              1, 0x02u, pal_fb_.data(), pri_.data(),
-                              cfg_.logical_width, cfg_.scale);
+        tilemap_.draw_tilemap_both(1, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
+                                   mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
+                                   0x01u, 0x02u, pal_fb_.data(), pri_.data(),
+                                   cfg_.logical_width, cfg_.scale);
     }
 
-    // 3. Foreground tilemap (which = 0): category 0 -> 0x02, category 1 -> 0x04
+    // 3. Foreground tilemap (which = 0): combined pass (cat0 -> 0x02, cat1 -> 0x04)
     if (layers.tile_fg) {
-        tilemap_.draw_tilemap(0, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
-                              mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
-                              0, 0x02u, pal_fb_.data(), pri_.data(),
-                              cfg_.logical_width, cfg_.scale);
-        tilemap_.draw_tilemap(0, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
-                              mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
-                              1, 0x04u, pal_fb_.data(), pri_.data(),
-                              cfg_.logical_width, cfg_.scale);
+        tilemap_.draw_tilemap_both(0, mem.tile_ram.data(), mem.text_ram.data(), prev_text, alpha,
+                                   mem.tilemap_rowscroll, mem.tilemap_colscroll, mem.screen_flip,
+                                   0x02u, 0x04u, pal_fb_.data(), pri_.data(),
+                                   cfg_.logical_width, cfg_.scale);
     }
 
     // 4. Foreground road layer (plycont != 0)

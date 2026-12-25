@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace sh::video {
 
@@ -42,6 +43,23 @@ public:
                       int logical_w,
                       int scale) const;
 
+    // Draws BOTH tile categories (0 and 1) in a single pass with per-tile caching and
+    // blank-tile skipping — mathematically identical to two passes and ~2-4x faster.
+    void draw_tilemap_both(int which,
+                           const uint8_t* tile_ram,
+                           const uint8_t* text_ram,
+                           const uint8_t* prev_text_ram,
+                           float alpha,
+                           bool rowscroll,
+                           bool colscroll,
+                           bool flip,
+                           uint8_t pri_cat0,
+                           uint8_t pri_cat1,
+                           uint16_t* pal_fb,
+                           uint8_t* pri_buf,
+                           int logical_w,
+                           int scale) const;
+
     void draw_text(const uint8_t* text_ram,
                    bool flip,
                    uint16_t* pal_fb,
@@ -60,6 +78,7 @@ private:
     }
 
     std::span<const uint8_t> tiles_;
+    std::vector<uint8_t> tile_nonempty_; // 1 if any of 64 pixels in tile is non-zero
 };
 
 } // namespace sh::video

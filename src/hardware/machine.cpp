@@ -172,7 +172,7 @@ void Machine::set_use_recompiled(bool enable) {
     use_recompiled_ = enable;
 }
 
-void Machine::step_frame() {
+void Machine::step_frame(bool render_video) {
     if (!roms_) return;
 
     capture_snapshot();
@@ -261,7 +261,9 @@ void Machine::step_frame() {
         ++audio_frames_generated_;
     }
 
-    video_.render(mem_, layers_);
+    if (render_video) {
+        video_.render(mem_, layers_);
+    }
     ++frame_count_;
 }
 

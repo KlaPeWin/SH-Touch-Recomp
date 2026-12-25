@@ -47,8 +47,8 @@ public:
     InputState& input() { return mem_.input; }
     LayerMask& layers() { return layers_; }
 
-    // Execute one 60 Hz arcade frame: renders RGBA framebuffer and kSamplesPerFrame stereo samples
-    void step_frame();
+    // Execute one 60 Hz arcade frame: optionally renders RGBA framebuffer and generates stereo audio
+    void step_frame(bool render_video = true);
 
     // Runtime display configuration (Hi-Res scale, auto-widescreen width, Stage 2 culling fix)
     void set_video_config(const video::VideoConfig& cfg);

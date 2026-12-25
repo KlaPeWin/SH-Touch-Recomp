@@ -106,9 +106,17 @@ void SpriteRenderer::draw_and_mix(const uint8_t* sprite_ram,
     const size_t total_pixels = static_cast<size_t>(out_w) * static_cast<size_t>(out_h);
     if (spr_buf_.size() != total_pixels) {
         spr_buf_.assign(total_pixels, 0xFFFFu);
-    } else {
-        std::fill(spr_buf_.begin(), spr_buf_.end(), 0xFFFFu);
+        prev_min_oy_ = 0;
+        prev_max_oy_ = 0;
+    } else if (prev_max_oy_ > prev_min_oy_) {
+        const size_t c0 = static_cast<size_t>(std::clamp(prev_min_oy_, 0, out_h)) * static_cast<size_t>(out_w);
+        const size_t c1 = static_cast<size_t>(std::clamp(prev_max_oy_, 0, out_h)) * static_cast<size_t>(out_w);
+        std::fill(spr_buf_.begin() + static_cast<std::ptrdiff_t>(c0),
+                  spr_buf_.begin() + static_cast<std::ptrdiff_t>(c1),
+                  0xFFFFu);
     }
+    int min_oy = out_h;
+    int max_oy = 0;
 
     const size_t num_banks = rom_.size() / 0x20000u;
     if (num_banks == 0) return;
@@ -158,6 +166,8 @@ void SpriteRenderer::draw_and_mix(const uint8_t* sprite_ram,
 
                 const int sy = y + 1;
                 if (sy < 0 || sy >= kHeight) continue;
+                if (sy < min_oy) min_oy = sy;
+                if (sy + 1 > max_oy) max_oy = sy + 1;
 
                 uint16_t* dest = &spr_buf_[static_cast<size_t>(sy) * kWidth];
                 int xacc = 0;
@@ -286,6 +296,8 @@ void SpriteRenderer::draw_and_mix(const uint8_t* sprite_ram,
             const int oy0 = std::max(0, static_cast<int>(std::floor(sy_start)));
             const int oy1 = std::min(out_h, static_cast<int>(std::ceil(sy_end)));
             if (oy0 >= oy1) continue;
+            if (oy0 < min_oy) min_oy = oy0;
+            if (oy1 > max_oy) max_oy = oy1;
 
             // Horizontal fixed-point mapping from output pixel to source 4bpp texel
             const float denom = std::max(16.0f, 256.0f - hzoom_f);
@@ -363,16 +375,22 @@ void SpriteRenderer::draw_and_mix(const uint8_t* sprite_ram,
         }
     }
 
-    // Pass 2: Composite sprite buffer against priority buffer into 16-bit pal_fb
-    for (size_t i = 0; i < total_pixels; ++i) {
-        const uint16_t pix = spr_buf_[i];
-        if (pix == 0xFFFFu) continue;
-        const uint8_t priority = static_cast<uint8_t>(((pix >> 9) & 2u) | 1u); // 1 or 3
-        if ((1u << priority) > pri_buf[i]) {
-            if ((pix & 0x80Fu) == 0x00Au) {
-                pal_fb[i] = static_cast<uint16_t>((pal_fb[i] & 0x7FFu) | 0x800u);
-            } else {
-                pal_fb[i] = static_cast<uint16_t>(0x400u | (pix & 0x3FFu));
+    // Pass 2: Composite sprite buffer against priority buffer strictly across touched rows
+    prev_min_oy_ = min_oy;
+    prev_max_oy_ = max_oy;
+    if (max_oy > min_oy) {
+        const size_t i0 = static_cast<size_t>(min_oy) * static_cast<size_t>(out_w);
+        const size_t i1 = static_cast<size_t>(max_oy) * static_cast<size_t>(out_w);
+        for (size_t i = i0; i < i1; ++i) {
+            const uint16_t pix = spr_buf_[i];
+            if (pix == 0xFFFFu) continue;
+            const uint8_t priority = static_cast<uint8_t>(((pix >> 9) & 2u) | 1u); // 1 or 3
+            if ((1u << priority) > pri_buf[i]) {
+                if ((pix & 0x80Fu) == 0x00Au) {
+                    pal_fb[i] = static_cast<uint16_t>((pal_fb[i] & 0x7FFu) | 0x800u);
+                } else {
+                    pal_fb[i] = static_cast<uint16_t>(0x400u | (pix & 0x3FFu));
+                }
             }
         }
     }

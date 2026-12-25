@@ -48,13 +48,13 @@ void Palette::update(const uint8_t* palette_ram, size_t size_bytes) {
         const uint32_t rn = lut_normal_[r5];
         const uint32_t gn = lut_normal_[g5];
         const uint32_t bn = lut_normal_[b5];
-        rgba_normal_[i] = 0xFF000000u | (bn << 16) | (gn << 8) | rn;
+        rgba_lut_[i] = 0xFF000000u | (bn << 16) | (gn << 8) | rn;
 
         const bool hilight = (v & 0x8000u) != 0;
         const uint32_t re = hilight ? lut_hilight_[r5] : lut_shadow_[r5];
         const uint32_t ge = hilight ? lut_hilight_[g5] : lut_shadow_[g5];
         const uint32_t be = hilight ? lut_hilight_[b5] : lut_shadow_[b5];
-        rgba_effect_[i] = 0xFF000000u | (be << 16) | (ge << 8) | re;
+        rgba_lut_[i + 2048u] = 0xFF000000u | (be << 16) | (ge << 8) | re;
     }
 }
 

@@ -37,6 +37,8 @@ private:
     std::vector<uint8_t> rom_; // 1 MB interleaved 4-byte-lane (8 pixels x 4bpp per 32-bit word)
     std::span<const uint8_t> zoom_;
     mutable std::vector<uint16_t> spr_buf_;
+    mutable int prev_min_oy_ = 0;
+    mutable int prev_max_oy_ = 0;
 };
 
 } // namespace sh::video

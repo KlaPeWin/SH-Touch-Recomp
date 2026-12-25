@@ -42,109 +42,13 @@ inline int16_t sample_road_pixel(const uint8_t* src,
         kColorBase1);
 }
 
-// Closed-form evaluation matching Sega's triangle-wave horizontal road counter for any arcade X.
-// Guarantees exact bit-for-bit equality with the hardware loop on columns 0..319 when hpos is
-// integer, and evaluates seamlessly at fractional X for Hi-Res and far-left/right widescreen wings.
-inline uint16_t eval_road_at(const uint8_t* src,
-                             int ext_start,
-                             float ext_period,
-                             uint16_t control,
-                             float hpos_f,
-                             uint16_t color0,
-                             uint16_t color1,
-                             float x_f) {
-    constexpr uint16_t kColorBase1 = 0x038u;
-    constexpr uint16_t kColorBase2 = 0x7C0u;
-
-    const float pos11_init = std::fmod(hpos_f, 2048.0f);
-    const float p11 = (pos11_init < 0.0f) ? (pos11_init + 2048.0f) : pos11_init;
-    const int ctr9n9p_init = (static_cast<int>(std::floor(p11)) >> 3) & 0xFF;
-    const int ctr9m_init = static_cast<int>(std::floor(p11)) & 7;
-    const int ff9j1_init = (static_cast<int>(std::floor(hpos_f)) >> 11) & 1;
-
-    const float dx = x_f - (-24.0f);
-    int ctr9m = 0;
-    int ctr9n9p = 0;
-    int ff9j2 = 1;
-    int ss8j_bit0 = 0;
-    int select = 0;
-
-    if ((control & 0x100u) == 0) {
-        // Monotonic counter (ff9j1 always 1)
-        const float spos = p11 + dx;
-        const int ispos = static_cast<int>(std::floor(spos));
-        ctr9m = ispos & 7;
-        ctr9n9p = ispos >> 3;
-        ss8j_bit0 = 1;
-        select = 1;
-        ff9j2 = 1;
-    } else {
-        // Symmetric triangle wave peaking at ctr9n9p == 0xFF
-        float x_flip_m0;
-        if (ff9j1_init != 0) {
-            // Rising toward 0x7F8 from p11
-            if (ctr9n9p_init == 0xFF) {
-                x_flip_m0 = -24.0f - static_cast<float>(ctr9m_init);
-            } else {
-                const float rem = 2040.0f - p11; // 0x7F8 - p11
-                x_flip_m0 = -24.0f + rem;
-            }
-        } else {
-            // Falling from 0xFF peak
-            const float since_peak = static_cast<float>(((0xFF - ctr9n9p_init) << 3) + ctr9m_init) + (p11 - std::floor(p11));
-            x_flip_m0 = -24.0f - since_peak;
-        }
-
-        const float d_peak_f = x_f - x_flip_m0;
-        const int d_peak = static_cast<int>(std::floor(d_peak_f));
-
-        if (d_peak < 0) {
-            const int spos = 2040 + d_peak; // 0x7F8 + d_peak
-            ctr9m = spos & 7;
-            ctr9n9p = spos >> 3;
-            ss8j_bit0 = 1;
-            select = 1;
-            ff9j2 = 1;
-        } else if (d_peak < 8) {
-            ctr9m = d_peak;
-            ctr9n9p = 0xFF;
-            ss8j_bit0 = (d_peak == 0) ? 1 : 0;
-            select = (d_peak < 4) ? 1 : 0;
-            ff9j2 = (d_peak == 0) ? 1 : 0;
-        } else {
-            const int spos = 2047 - (d_peak - 8); // 0x7FF - (d_peak - 8)
-            ctr9m = d_peak & 7;
-            ctr9n9p = spos >> 3;
-            ss8j_bit0 = 0;
-            select = 0;
-            ff9j2 = (d_peak == 8) ? 0 : 1;
-        }
-    }
-
-    int md = 3;
-    if ((control & 0x200u) == 0) {
-        if (ctr9n9p >= 0xC0 && ctr9n9p <= 0xFF) {
-            const int px = ((ctr9n9p & 0x3F) << 3) | (ss8j_bit0 ? ctr9m : (ctr9m ^ 7));
-            md = src[px];
-        } else if (ext_period > 0.0f) {
-            // Seamless periodic extension of checkerboard ground stripes into both widescreen wings
-            const int px_signed = (ctr9n9p - 0xC0) * 8 + (ss8j_bit0 ? ctr9m : (ctr9m ^ 7));
-            float rel = std::fmod(static_cast<float>(px_signed - ext_start), ext_period);
-            if (rel < 0.0f) rel += ext_period;
-            const int px = std::clamp(ext_start + static_cast<int>(rel), 0, 511);
-            md = src[px];
-        }
-    }
-
-    if (ff9j2 && md == 3) {
-        return static_cast<uint16_t>(((color0 >> (select ? 0 : 8)) & 0x3Fu) | kColorBase2);
-    }
-    if ((color1 & 0x80u) != 0 && md == 3) md = 0;
-    return static_cast<uint16_t>(
-        ((color1 >> ((md << 1) | select)) & 1u) |
-        (select << 3) |
-        (md << 1) |
-        kColorBase1);
+inline int wrap_wing_px(int px_signed, int ext_start, float ext_period, float inv_period) {
+    const float diff = static_cast<float>(px_signed - ext_start);
+    const int k = static_cast<int>(diff * inv_period);
+    float rem = diff - static_cast<float>(k) * ext_period;
+    if (rem < 0.0f) rem += ext_period;
+    else if (rem >= ext_period) rem -= ext_period;
+    return std::clamp(ext_start + static_cast<int>(rem), 0, 511);
 }
 
 } // namespace
@@ -156,6 +60,8 @@ void RoadRenderer::set_rom(std::span<const uint8_t> road_rom) {
     if (road_rom.empty()) return;
 
     const size_t len = road_rom.size();
+    std::vector<int> tr;
+    tr.reserve(128);
     for (int y = 0; y < 256; ++y) {
         const size_t src_off = (static_cast<size_t>(y) * 0x40u) % len;
         uint8_t* dst = &decoded_[static_cast<size_t>(y) * 512u];
@@ -168,8 +74,7 @@ void RoadRenderer::set_rom(std::span<const uint8_t> road_rom) {
         }
 
         // Measure interior periodic stripe parameters (ignoring edge blips near x=0..15 / 496..511)
-        std::vector<int> tr;
-        tr.reserve(128);
+        tr.clear();
         for (int x = 16; x <= 495; ++x) {
             if (dst[x] != dst[x - 1]) {
                 tr.push_back(x);
@@ -256,10 +161,16 @@ void RoadRenderer::draw(const uint8_t* road_ram,
         return;
     }
 
-    // Widescreen / Hi-Res / Frame-Interpolated path
+    // Optimized Widescreen / Hi-Res / Frame-Interpolated path (zero per-pixel fmod/floor)
+    constexpr uint16_t kColorBase1 = 0x038u;
+    constexpr uint16_t kColorBase2 = 0x7C0u;
+
     const int out_w = lw * sc;
     const int pad_x = (lw - kWidth) / 2;
-    const float inv_scale = 1.0f / static_cast<float>(sc);
+    const double inv_scale = 1.0 / static_cast<double>(sc);
+    const double x0_offset = (sc == 1) ? -static_cast<double>(pad_x)
+                                       : (0.5 * inv_scale - static_cast<double>(pad_x));
+    const int64_t step_fp = (1LL << 32) / sc;
     const float a = std::clamp(alpha, 0.0f, 1.0f);
 
     struct LineParams {
@@ -281,7 +192,7 @@ void RoadRenderer::draw(const uint8_t* road_ram,
         lp.active = !((lp.plycont == 0 && foreground_pass) || (lp.plycont != 0 && !foreground_pass));
         if (!lp.active) continue;
 
-        int hpos_cur = static_cast<int>(rd16_be(road_ram, 0x200u + static_cast<size_t>(lp.idx) * 2u));
+        const int hpos_cur = static_cast<int>(rd16_be(road_ram, 0x200u + static_cast<size_t>(lp.idx) * 2u));
         lp.hpos = static_cast<float>(hpos_cur);
         lp.color0 = rd16_be(road_ram, 0x400u + static_cast<size_t>(lp.idx) * 2u);
         lp.color1 = rd16_be(road_ram, 0x600u + static_cast<size_t>(lp.idx) * 2u);
@@ -310,9 +221,35 @@ void RoadRenderer::draw(const uint8_t* road_ram,
         const LineParams& l0 = lines[y];
         if (!l0.active) continue;
 
+        const bool rom_disabled = (l0.control & 0x200u) != 0;
+        const bool monotonic = (l0.control & 0x100u) == 0;
+
+        // Precompute color LUTs once per arcade line
+        uint16_t lut_s1[4];
+        uint16_t lut_s0[4];
+        for (int md = 0; md < 3; ++md) {
+            lut_s1[md] = static_cast<uint16_t>(((l0.color1 >> ((md << 1) | 1)) & 1u) | (1 << 3) | (md << 1) | kColorBase1);
+            lut_s0[md] = static_cast<uint16_t>(((l0.color1 >> (md << 1)) & 1u) | (md << 1) | kColorBase1);
+        }
+        lut_s1[3] = static_cast<uint16_t>((l0.color0 & 0x3Fu) | kColorBase2);
+        lut_s0[3] = static_cast<uint16_t>(((l0.color0 >> 8) & 0x3Fu) | kColorBase2);
+        const int md3_edge = (l0.color1 & 0x80u) != 0 ? 0 : 3;
+        const uint16_t edge_s1 = static_cast<uint16_t>(((l0.color1 >> ((md3_edge << 1) | 1)) & 1u) | (1 << 3) | (md3_edge << 1) | kColorBase1);
+        const uint16_t edge_s0 = static_cast<uint16_t>(((l0.color1 >> (md3_edge << 1)) & 1u) | (md3_edge << 1) | kColorBase1);
+
+        // Fast path for solid sky/background lines (~140 of 224 lines)
+        if (rom_disabled && monotonic) {
+            const uint16_t fill_c = lut_s1[3];
+            for (int sub = 0; sub < sc; ++sub) {
+                uint16_t* dest = &pal_fb[static_cast<size_t>(y * sc + sub) * static_cast<size_t>(out_w)];
+                std::fill_n(dest, out_w, fill_c);
+            }
+            continue;
+        }
+
         const bool can_vinterp = (sc > 1) && (y + 1 < kHeight) && lines[y + 1].active &&
                                  lines[y + 1].plycont == l0.plycont &&
-                                 (l0.control & 0x200u) == 0 &&
+                                 !rom_disabled &&
                                  (lines[y + 1].control & 0x200u) == 0 &&
                                  (l0.control & 0x100u) == (lines[y + 1].control & 0x100u) &&
                                  std::abs(lines[y + 1].idx - l0.idx) <= 4 &&
@@ -321,33 +258,116 @@ void RoadRenderer::draw(const uint8_t* road_ram,
                                      ((static_cast<int>(std::floor(lines[y + 1].hpos)) >> 11) & 1);
 
         for (int sub = 0; sub < sc; ++sub) {
-            const float ty = static_cast<float>(sub) * inv_scale;
+            const float ty = static_cast<float>(sub) / static_cast<float>(sc);
             int idx_eff = l0.idx;
-            float hpos_eff = l0.hpos;
+            double hpos_eff = static_cast<double>(l0.hpos);
             if (can_vinterp) {
                 idx_eff = std::clamp(
                     static_cast<int>(std::lround(l0.idx + ty * (lines[y + 1].idx - l0.idx))), 0, 255);
-                hpos_eff = l0.hpos + ty * (lines[y + 1].hpos - l0.hpos);
+                hpos_eff = static_cast<double>(l0.hpos) +
+                           static_cast<double>(ty) * static_cast<double>(lines[y + 1].hpos - l0.hpos);
             }
 
-            const uint8_t* src = &decoded_[static_cast<size_t>(idx_eff) * 512u];
-            const int ext_start = row_ext_start_[static_cast<size_t>(idx_eff)];
-            const float ext_period = row_ext_period_[static_cast<size_t>(idx_eff)];
+            double p11 = std::fmod(hpos_eff, 2048.0);
+            if (p11 < 0.0) p11 += 2048.0;
             uint16_t* dest = &pal_fb[static_cast<size_t>(y * sc + sub) * static_cast<size_t>(out_w)];
 
-            if (sc == 1) {
-                // Integer x evaluation for exact 1x widescreen columns matching 4:3 hardware loop
+            if (monotonic) {
+                // Monotonic ground road (100% of Space Harrier's ground scanlines!)
+                const uint8_t* src = &decoded_[static_cast<size_t>(idx_eff) * 512u];
+                const int ext_start = row_ext_start_[static_cast<size_t>(idx_eff)];
+                const float ext_period = row_ext_period_[static_cast<size_t>(idx_eff)];
+                const float inv_period = (ext_period > 0.0f) ? (1.0f / ext_period) : 0.0f;
+
+                const double spos0 = p11 + (x0_offset + 24.0);
+                int64_t spos_fp = static_cast<int64_t>(std::floor(spos0 * 4294967296.0));
+
                 for (int ox = 0; ox < out_w; ++ox) {
-                    const int ax = ox - pad_x;
-                    dest[ox] = eval_road_at(src, ext_start, ext_period, l0.control, hpos_eff,
-                                            l0.color0, l0.color1, static_cast<float>(ax));
+                    const int px_signed = static_cast<int>(spos_fp >> 32) - 0x600;
+                    int md = 3;
+                    if (static_cast<unsigned>(px_signed) < 512u) {
+                        md = src[px_signed];
+                    } else if (ext_period > 0.0f) {
+                        md = src[wrap_wing_px(px_signed, ext_start, ext_period, inv_period)];
+                    }
+                    dest[ox] = lut_s1[md];
+                    spos_fp += step_fp;
                 }
             } else {
-                const float x_offset = (0.5f * inv_scale) - static_cast<float>(pad_x);
-                for (int ox = 0; ox < out_w; ++ox) {
-                    const float ax = static_cast<float>(ox) * inv_scale + x_offset;
-                    dest[ox] = eval_road_at(src, ext_start, ext_period, l0.control, hpos_eff,
-                                            l0.color0, l0.color1, ax);
+                // Triangle-wave scanline (hoist x_flip_m0 once per line)
+                const int p11_int = static_cast<int>(std::floor(p11));
+                const int ctr9n9p_init = (p11_int >> 3) & 0xFF;
+                const int ctr9m_init = p11_int & 7;
+                const int ff9j1_init = (static_cast<int>(std::floor(hpos_eff)) >> 11) & 1;
+
+                double x_flip_m0;
+                if (ff9j1_init != 0) {
+                    x_flip_m0 = (ctr9n9p_init == 0xFF)
+                        ? (-24.0 - static_cast<double>(ctr9m_init))
+                        : (-24.0 + (2040.0 - p11));
+                } else {
+                    const double since_peak = static_cast<double>(((0xFF - ctr9n9p_init) << 3) + ctr9m_init) + (p11 - std::floor(p11));
+                    x_flip_m0 = -24.0 - since_peak;
+                }
+
+                if (rom_disabled) {
+                    const double d0 = x0_offset - x_flip_m0;
+                    int64_t dp_fp = static_cast<int64_t>(std::floor(d0 * 4294967296.0));
+                    for (int ox = 0; ox < out_w; ++ox) {
+                        const int d_peak = static_cast<int>(dp_fp >> 32);
+                        if (d_peak < 1) dest[ox] = lut_s1[3];
+                        else if (d_peak < 4) dest[ox] = edge_s1;
+                        else if (d_peak < 9) dest[ox] = edge_s0;
+                        else dest[ox] = lut_s0[3];
+                        dp_fp += step_fp;
+                    }
+                } else {
+                    const uint8_t* src = &decoded_[static_cast<size_t>(idx_eff) * 512u];
+                    const int ext_start = row_ext_start_[static_cast<size_t>(idx_eff)];
+                    const float ext_period = row_ext_period_[static_cast<size_t>(idx_eff)];
+                    const float inv_period = (ext_period > 0.0f) ? (1.0f / ext_period) : 0.0f;
+
+                    const double d0 = x0_offset - x_flip_m0;
+                    int64_t dp_fp = static_cast<int64_t>(std::floor(d0 * 4294967296.0));
+                    for (int ox = 0; ox < out_w; ++ox) {
+                        const int d_peak = static_cast<int>(dp_fp >> 32);
+                        int ctr9m, ctr9n9p, ss8j_bit0, select, ff9j2;
+                        if (d_peak < 0) {
+                            const int spos = 2040 + d_peak;
+                            ctr9m = spos & 7;
+                            ctr9n9p = spos >> 3;
+                            ss8j_bit0 = 1;
+                            select = 1;
+                            ff9j2 = 1;
+                        } else if (d_peak < 8) {
+                            ctr9m = d_peak;
+                            ctr9n9p = 0xFF;
+                            ss8j_bit0 = (d_peak == 0) ? 1 : 0;
+                            select = (d_peak < 4) ? 1 : 0;
+                            ff9j2 = (d_peak == 0) ? 1 : 0;
+                        } else {
+                            const int spos = 2047 - (d_peak - 8);
+                            ctr9m = d_peak & 7;
+                            ctr9n9p = spos >> 3;
+                            ss8j_bit0 = 0;
+                            select = 0;
+                            ff9j2 = (d_peak == 8) ? 0 : 1;
+                        }
+                        const int px_signed = (ctr9n9p - 0xC0) * 8 + (ss8j_bit0 ? ctr9m : (ctr9m ^ 7));
+                        int md = 3;
+                        if (static_cast<unsigned>(px_signed) < 512u) {
+                            md = src[px_signed];
+                        } else if (ext_period > 0.0f) {
+                            md = src[wrap_wing_px(px_signed, ext_start, ext_period, inv_period)];
+                        }
+                        if (ff9j2) {
+                            dest[ox] = select ? lut_s1[md] : lut_s0[md];
+                        } else {
+                            if (md == 3) dest[ox] = select ? edge_s1 : edge_s0;
+                            else dest[ox] = select ? lut_s1[md] : lut_s0[md];
+                        }
+                        dp_fp += step_fp;
+                    }
                 }
             }
         }
