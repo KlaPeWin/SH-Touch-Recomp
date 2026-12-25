@@ -92,4 +92,9 @@
     <string name="custom_bgm_saved">Custom BGM loaded: %1$s</string>
     <string name="custom_bgm_removed">Custom BGM removed</string>
     <string name="custom_bgm_error">Could not load audio file: %1$s</string>
+    <string name="audio_presets">Mixer presets</string>
+    <string name="audio_preset_arcade">Arcade original</string>
+    <string name="audio_preset_vocal">Vocal / Custom BGM</string>
+    <string name="audio_preset_music">Music focus</string>
+    <string name="audio_preset_sfx">SFX &amp; voices</string>
 </resources>

@@ -91,4 +91,9 @@
     <string name="custom_bgm_saved">Đã tải BGM tùy chỉnh: %1$s</string>
     <string name="custom_bgm_removed">Đã xóa BGM tùy chỉnh</string>
     <string name="custom_bgm_error">Không thể tải tệp âm thanh: %1$s</string>
+    <string name="audio_presets">Cấu hình âm thanh</string>
+    <string name="audio_preset_arcade">Arcade gốc</string>
+    <string name="audio_preset_vocal">Vocal / BGM riêng</string>
+    <string name="audio_preset_music">Ưu tiên nhạc</string>
+    <string name="audio_preset_sfx">Hiệu ứng &amp; giọng nói</string>
 </resources>

@@ -91,4 +91,9 @@
     <string name="custom_bgm_saved">カスタムBGMを読み込みました: %1$s</string>
     <string name="custom_bgm_removed">カスタムBGMを削除しました</string>
     <string name="custom_bgm_error">音声ファイルを読み込めません: %1$s</string>
+    <string name="audio_presets">ミキサー・プリセット</string>
+    <string name="audio_preset_arcade">アーケード原音</string>
+    <string name="audio_preset_vocal">ボーカル／カスタムBGM</string>
+    <string name="audio_preset_music">音楽重視</string>
+    <string name="audio_preset_sfx">効果音＆ボイス</string>
 </resources>

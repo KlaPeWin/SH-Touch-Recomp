@@ -91,4 +91,9 @@
     <string name="custom_bgm_saved">사용자 BGM 로드됨: %1$s</string>
     <string name="custom_bgm_removed">사용자 BGM 삭제됨</string>
     <string name="custom_bgm_error">오디오 파일을 불러올 수 없음: %1$s</string>
+    <string name="audio_presets">믹서 프리셋</string>
+    <string name="audio_preset_arcade">아케이드 원본</string>
+    <string name="audio_preset_vocal">보컬 / 사용자 BGM</string>
+    <string name="audio_preset_music">음악 강조</string>
+    <string name="audio_preset_sfx">효과음 및 음성</string>
 </resources>

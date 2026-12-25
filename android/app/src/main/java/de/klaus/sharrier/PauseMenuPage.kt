@@ -353,6 +353,86 @@ class PauseMenuPage(
         // === Card 3: Audio Mixer & Custom BGM ===
         val audioCard = createCard(context.getString(R.string.audio_mixer), dp)
 
+        data class AudioPreset(
+            val labelRes: Int,
+            val fmPct: Int,
+            val ssgPct: Int,
+            val pcmPct: Int,
+            val customBgmPct: Int
+        )
+
+        val presets = listOf(
+            AudioPreset(R.string.audio_preset_arcade, 100, 100, 100, 85),
+            AudioPreset(R.string.audio_preset_vocal,   85,  85, 115, 100),
+            AudioPreset(R.string.audio_preset_music,  135, 120,  75, 100),
+            AudioPreset(R.string.audio_preset_sfx,     65,  65, 140, 55)
+        )
+
+        addSubHeader(audioCard, context.getString(R.string.audio_presets), dp)
+        val presetButtons = mutableListOf<Pair<AudioPreset, Button>>()
+        var updatingFromPreset = false
+
+        fun refreshPresetHighlights() {
+            val curFm = (settings.volFm * 100f).toInt()
+            val curSsg = (settings.volSsg * 100f).toInt()
+            val curPcm = (settings.volPcm * 100f).toInt()
+            val curBgm = (settings.volCustomBgm * 100f).toInt()
+            for ((preset, btn) in presetButtons) {
+                val active = (curFm == preset.fmPct && curSsg == preset.ssgPct &&
+                              curPcm == preset.pcmPct && curBgm == preset.customBgmPct)
+                btn.backgroundTintList = ColorStateList.valueOf(
+                    if (active) Color.rgb(42, 118, 198) else Color.rgb(36, 48, 75)
+                )
+                btn.setTextColor(if (active) Color.WHITE else Color.rgb(210, 222, 242))
+            }
+        }
+
+        // Render preset buttons in a compact 2x2 grid (above the sliders)
+        val sliderRefs = mutableMapOf<Int, Pair<SeekBar, TextView>>()
+        for (rowIdx in 0..1) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (2 * dp).toInt(), 0, (4 * dp).toInt())
+            }
+            for (colIdx in 0..1) {
+                val preset = presets[rowIdx * 2 + colIdx]
+                val btn = Button(context).apply {
+                    text = context.getString(preset.labelRes)
+                    textSize = 12f
+                    isAllCaps = false
+                    minHeight = (38 * dp).toInt()
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (colIdx == 0) marginEnd = (6 * dp).toInt()
+                    }
+                    setOnClickListener {
+                        updatingFromPreset = true
+                        settings.volFm = preset.fmPct / 100f
+                        settings.volSsg = preset.ssgPct / 100f
+                        settings.volPcm = preset.pcmPct / 100f
+                        settings.volCustomBgm = preset.customBgmPct / 100f
+                        val updates = listOf(
+                            R.string.vol_fm to preset.fmPct,
+                            R.string.vol_ssg to preset.ssgPct,
+                            R.string.vol_pcm to preset.pcmPct,
+                            R.string.vol_custom_bgm to preset.customBgmPct
+                        )
+                        for ((res, pct) in updates) {
+                            sliderRefs[res]?.let { (bar, lbl) ->
+                                bar.progress = pct
+                                lbl.text = context.getString(res, pct)
+                            }
+                        }
+                        updatingFromPreset = false
+                        onAudioChanged()
+                        refreshPresetHighlights()
+                    }
+                }
+                presetButtons.add(preset to btn)
+                row.addView(btn)
+            }
+            audioCard.addView(row)
+        }
+
         fun addGainSlider(labelRes: Int, initial: Float, maxPct: Int, onUpdate: (Float) -> Unit) {
             val initPct = (initial * 100f).toInt().coerceIn(0, maxPct)
             val lbl = TextView(context).apply {
@@ -366,14 +446,17 @@ class PauseMenuPage(
                 progress = initPct
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
+                        if (updatingFromPreset) return
                         lbl.text = context.getString(labelRes, p)
                         onUpdate(p / 100f)
                         onAudioChanged()
+                        refreshPresetHighlights()
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
                     override fun onStopTrackingTouch(sb: SeekBar?) {}
                 })
             }
+            sliderRefs[labelRes] = bar to lbl
             audioCard.addView(lbl)
             audioCard.addView(bar)
         }
@@ -383,6 +466,7 @@ class PauseMenuPage(
         addGainSlider(R.string.vol_ssg, settings.volSsg, 150) { settings.volSsg = it }
         addGainSlider(R.string.vol_pcm, settings.volPcm, 150) { settings.volPcm = it }
         addGainSlider(R.string.vol_custom_bgm, settings.volCustomBgm, 100) { settings.volCustomBgm = it }
+        refreshPresetHighlights()
 
         addSubHeader(audioCard, context.getString(R.string.custom_bgm_header), dp)
         val slotViewsMap = mutableMapOf<BgmSlot, Pair<TextView, Button>>()

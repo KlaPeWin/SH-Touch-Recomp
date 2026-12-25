@@ -91,4 +91,9 @@
     <string name="custom_bgm_saved">Eigene BGM geladen: %1$s</string>
     <string name="custom_bgm_removed">Eigene BGM entfernt</string>
     <string name="custom_bgm_error">Audiodatei konnte nicht geladen werden: %1$s</string>
+    <string name="audio_presets">Mixer-Presets</string>
+    <string name="audio_preset_arcade">Arcade-Original</string>
+    <string name="audio_preset_vocal">Vocal / Eigene BGM</string>
+    <string name="audio_preset_music">Musik-Fokus</string>
+    <string name="audio_preset_sfx">Effekte &amp; Stimmen</string>
 </resources>

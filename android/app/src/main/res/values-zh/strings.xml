@@ -91,4 +91,9 @@
     <string name="custom_bgm_saved">已加载自定义 BGM：%1$s</string>
     <string name="custom_bgm_removed">已移除自定义 BGM</string>
     <string name="custom_bgm_error">无法加载音频文件：%1$s</string>
+    <string name="audio_presets">混音预设</string>
+    <string name="audio_preset_arcade">街机原版</string>
+    <string name="audio_preset_vocal">人声 / 自定义 BGM</string>
+    <string name="audio_preset_music">音乐优先</string>
+    <string name="audio_preset_sfx">音效与语音</string>
 </resources>
