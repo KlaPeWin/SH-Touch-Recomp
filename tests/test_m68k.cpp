@@ -592,8 +592,89 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
         expect(std::abs(l1 * 2 - l2) <= 2 && std::abs(r1 * 2 - r2) <= 2,
                "audio_bgm: SegaPcm gain=0.5 did not scale linearly");
 
+        // 4. Regression tests: Savestate load must restore BGM state for both legacy & muted saves
+        // Case A: Unmuted Stage 1 save after firing shots ($C001 overwritten by SFX), stripped to legacy SHSS v1
+        {
+            Machine ms;
+            ms.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+                true
+#else
+                false
+#endif
+            );
+            expect(ms.load_rom(roms), "audio_bgm_ssA: load_rom failed");
+            for (int f = 0; f < 340; ++f) {
+                ms.input().coin1 = (f >= 120 && f < 132);
+                ms.input().start = (f >= 150 && f < 162);
+                ms.input().fire = (f >= 260 && ((f & 3) < 2));
+                ms.input().stick_x = 0x80;
+                ms.input().stick_y = 0x80;
+                ms.step_frame(false);
+            }
+            const auto full_ss = ms.save_state();
+            expect(full_ss.size() > 8, "audio_bgm_ssA: save_state too small");
+            std::vector<uint8_t> legacy_ss(full_ss.begin(), full_ss.end() - 8);
+
+            sh::hw::AudioMixConfig c_main;
+            c_main.custom_bgm_mode = CustomBgmMode::MainTheme;
+            c_main.custom_bgm_slots_mask = sh::hw::kBgmSlotMain;
+            ms.set_audio_config(c_main);
+            ms.reset();
+            expect(ms.load_state(legacy_ss), "audio_bgm_ssA: legacy load_state failed");
+            expect(ms.bgm_state() == BgmState::MainTheme,
+                   "audio_bgm_ssA: legacy unmuted save lost MainTheme after shots");
+            expect(ms.last_z80_latch() == 0x00u,
+                   "audio_bgm_ssA: legacy load_state did not mute Z80 for Custom BGM");
+        }
+
+        // Case B: Save captured while Custom BGM muted Z80 ($C020 == 0), both WITH and WITHOUT BGM1 trailer
+        {
+            Machine ms;
+            ms.set_use_recompiled(
+#ifdef SH_HAS_RECOMPILED
+                true
+#else
+                false
+#endif
+            );
+            expect(ms.load_rom(roms), "audio_bgm_ssB: load_rom failed");
+            sh::hw::AudioMixConfig c_main;
+            c_main.custom_bgm_mode = CustomBgmMode::MainTheme;
+            c_main.custom_bgm_slots_mask = sh::hw::kBgmSlotMain;
+            ms.set_audio_config(c_main);
+            for (int f = 0; f < 340; ++f) {
+                ms.input().coin1 = (f >= 120 && f < 132);
+                ms.input().start = (f >= 150 && f < 162);
+                ms.input().stick_x = 0x80;
+                ms.input().stick_y = 0x80;
+                ms.step_frame(false);
+            }
+            const auto muted_ss = ms.save_state();
+            std::vector<uint8_t> muted_legacy(muted_ss.begin(), muted_ss.end() - 8);
+
+            ms.reset();
+            expect(ms.load_state(muted_ss), "audio_bgm_ssB: full load_state failed");
+            expect(ms.bgm_state() == BgmState::MainTheme,
+                   "audio_bgm_ssB: BGM1 trailer save did not restore MainTheme");
+
+            ms.reset();
+            expect(ms.load_state(muted_legacy), "audio_bgm_ssB: legacy muted load_state failed");
+            expect(ms.bgm_state() == BgmState::MainTheme,
+                   "audio_bgm_ssB: legacy muted save did not infer MainTheme from in-game flag");
+
+            // Loading a muted save with Custom BGM OFF must re-trigger original arcade BGM
+            sh::hw::AudioMixConfig c_off;
+            c_off.custom_bgm_mode = CustomBgmMode::Off;
+            ms.set_audio_config(c_off);
+            ms.reset();
+            expect(ms.load_state(muted_ss), "audio_bgm_ssB: load_state with OFF failed");
+            expect(Machine::is_main_theme_cmd(ms.last_z80_latch()),
+                   "audio_bgm_ssB: loading muted save with Custom BGM OFF did not restart arcade BGM");
+        }
+
         if (g_fail == 0) {
-            std::cout << "[PASS] audio_mixer_and_bgm: commands, interception, master mute & PCM gain exact\n";
+            std::cout << "[PASS] audio_mixer_and_bgm: commands, interception, master mute, PCM gain & savestate BGM exact\n";
         }
     }
 #endif

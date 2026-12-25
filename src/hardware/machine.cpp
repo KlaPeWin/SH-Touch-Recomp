@@ -515,6 +515,13 @@ std::vector<uint8_t> Machine::save_state() {
     // Machine timing
     wr32(audio_acc_);
     wr64(frame_count_);
+
+    // Optional BGM1 trailer (backward-compatible with existing SHSS v1 savestates)
+    wr8('B'); wr8('G'); wr8('M'); wr8('1');
+    wr8(static_cast<uint8_t>(bgm_state_));
+    wr8(last_bgm_cmd_);
+    wr8(0u);
+    wr8(0u);
     return out;
 }
 
@@ -612,9 +619,22 @@ bool Machine::load_state(std::span<const uint8_t> data) {
 
     if (!rd32(audio_acc_) || !rd64(frame_count_)) return false;
 
-    // Infer BGM state from restored Z80 RAM without changing SHSS v1 format
-    if (sound_bus_.ram[0x020] != 0u) {
-        const uint8_t tid = sound_bus_.ram[0x001];
+    // Restore BGM state: prefer optional BGM1 trailer; fall back cleanly for legacy SHSS v1 saves.
+    const bool has_bgm_trailer = (pos + 8 <= size &&
+                                  ptr[pos + 0] == 'B' && ptr[pos + 1] == 'G' &&
+                                  ptr[pos + 2] == 'M' && ptr[pos + 3] == '1');
+    if (has_bgm_trailer) {
+        const uint8_t st_raw = ptr[pos + 4];
+        const uint8_t cmd_raw = ptr[pos + 5];
+        pos += 8;
+        bgm_state_ = (st_raw <= static_cast<uint8_t>(BgmState::OtherBgm))
+                         ? static_cast<BgmState>(st_raw)
+                         : BgmState::Stopped;
+        last_bgm_cmd_ = cmd_raw;
+    } else if (sound_bus_.ram[0x020] != 0u) {
+        // Note: Z80 $C001 is overwritten by every SFX; permanent music track ID lives at $C02E.
+        uint8_t tid = sound_bus_.ram[0x02E];
+        if (tid == 0u) tid = sound_bus_.ram[0x001];
         if (tid >= 0x09u && tid <= 0x0Du) {
             bgm_state_ = BgmState::MainTheme;
             last_bgm_cmd_ = static_cast<uint8_t>(0xADu + (tid - 0x09u));
@@ -652,14 +672,32 @@ bool Machine::load_state(std::span<const uint8_t> data) {
             bgm_state_ = BgmState::Stopped;
             last_bgm_cmd_ = 0u;
         }
+    } else if ((mem_.main_ram[0x0408] | mem_.main_ram[0x0409]) != 0u) {
+        // Legacy v0.4/v0.5 save captured while Custom BGM had muted Z80 ($C020 == 0):
+        // infer stage music from Main 68k in-game flag $040408 and stage index $124034.
+        const uint16_t stage = static_cast<uint16_t>(
+            (static_cast<uint16_t>(mem_.shared_ram[0xC034]) << 8) |
+             static_cast<uint16_t>(mem_.shared_ram[0xC035]));
+        if (stage == 4u || stage == 11u) {
+            bgm_state_ = BgmState::Bonus;
+            last_bgm_cmd_ = 0xB8u;
+        } else {
+            bgm_state_ = BgmState::MainTheme;
+            last_bgm_cmd_ = 0xADu;
+        }
     } else {
         bgm_state_ = BgmState::Stopped;
         last_bgm_cmd_ = 0u;
     }
     ++bgm_seq_;
-    if (should_mute_bgm_state(bgm_state_) && !mem_.z80_reset_asserted) {
-        sound_bus_.latch = 0x00u;
-        z80_.assert_nmi();
+    if (!mem_.z80_reset_asserted) {
+        if (should_mute_bgm_state(bgm_state_)) {
+            sound_bus_.latch = 0x00u;
+            z80_.assert_nmi();
+        } else if (sound_bus_.ram[0x020] == 0u && last_bgm_cmd_ != 0u) {
+            sound_bus_.latch = last_bgm_cmd_;
+            z80_.assert_nmi();
+        }
     }
 
     audio_buf_.assign(kSamplesPerFrame * 2, 0);
