@@ -4,13 +4,17 @@ Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save sl
 
 **Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
-## [Download v0.5.1 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.1)
+## [Download v0.5.2 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.2)
 
-Install **SH-Touch-Recomp-0.5.1-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
+Install **SH-Touch-Recomp-0.5.2-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
 
 ![SH Touch Recomp](docs/quiver/header.webp)
 
-### New in 0.5.1
+### Fixed in 0.5.2
+
+Loading a save now restores the correct music cue, including when you switch between custom tracks and arcade music. Older saves remain supported. Android refreshes the music state immediately when you resume play.
+
+### Mixer presets introduced in 0.5.1
 
 Open **Audio mixer & custom BGM** in the gear menu and tap **Arcade original**, **Vocal / Custom BGM**, **Music focus** or **SFX & voices**. The four presets adjust the mix without changing master volume. The matching preset lights up as you adjust individual sliders. All ten interface languages are supported.
 
