@@ -25,10 +25,16 @@ enum class CustomBgmMode : uint8_t {
 };
 
 enum class BgmState : uint8_t {
-    Stopped = 0,
+    Stopped   = 0,
     MainTheme = 1,
-    OtherBgm = 2
+    Boss      = 2,
+    Bonus     = 3,
+    OtherBgm  = 4
 };
+
+static constexpr uint8_t kBgmSlotMain  = 1u << 0;
+static constexpr uint8_t kBgmSlotBoss  = 1u << 1;
+static constexpr uint8_t kBgmSlotBonus = 1u << 2;
 
 struct AudioMixConfig {
     float master_gain = 1.0f; // 0.0 .. 1.5
@@ -36,6 +42,7 @@ struct AudioMixConfig {
     float ssg_gain    = 1.0f; // 0.0 .. 1.5
     float pcm_gain    = 1.0f; // 0.0 .. 1.5
     CustomBgmMode custom_bgm_mode = CustomBgmMode::Off;
+    uint8_t custom_bgm_slots_mask = kBgmSlotMain;
 };
 
 struct MachineStats {
@@ -79,6 +86,8 @@ public:
 
     // Runtime audio mixer & custom BGM interception (not stored in SHSS v1 savestates)
     static bool is_main_theme_cmd(uint8_t cmd);
+    static bool is_boss_theme_cmd(uint8_t cmd);
+    static bool is_bonus_theme_cmd(uint8_t cmd);
     static bool is_bgm_cmd(uint8_t cmd);
     static bool is_bgm_stop_cmd(uint8_t cmd);
 

@@ -63,6 +63,20 @@ bool Machine::is_main_theme_cmd(uint8_t cmd) {
     return cmd >= 0xADu && cmd <= 0xB1u;
 }
 
+bool Machine::is_boss_theme_cmd(uint8_t cmd) {
+    switch (cmd) {
+        case 0xA4u: case 0xA5u: case 0xA6u:
+        case 0xAAu: case 0xABu: case 0xB2u:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool Machine::is_bonus_theme_cmd(uint8_t cmd) {
+    return cmd == 0xB8u;
+}
+
 bool Machine::is_bgm_cmd(uint8_t cmd) {
     switch (cmd) {
         case 0xA3u: case 0xA4u: case 0xA5u: case 0xA6u:
@@ -80,10 +94,26 @@ bool Machine::is_bgm_stop_cmd(uint8_t cmd) {
 }
 
 bool Machine::should_mute_bgm_state(BgmState st) const {
+    const uint8_t mask = audio_cfg_.custom_bgm_slots_mask;
     switch (audio_cfg_.custom_bgm_mode) {
-        case CustomBgmMode::Off:       return false;
-        case CustomBgmMode::MainTheme: return st == BgmState::MainTheme;
-        case CustomBgmMode::AllBgm:    return st != BgmState::Stopped;
+        case CustomBgmMode::Off:
+            return false;
+        case CustomBgmMode::MainTheme: // Per-slot mode: empty slots keep original arcade music
+            switch (st) {
+                case BgmState::MainTheme: return (mask & kBgmSlotMain) != 0u;
+                case BgmState::Boss:      return (mask & kBgmSlotBoss) != 0u;
+                case BgmState::Bonus:     return (mask & kBgmSlotBonus) != 0u;
+                default:                  return false;
+            }
+        case CustomBgmMode::AllBgm:
+            switch (st) {
+                case BgmState::MainTheme: return (mask & kBgmSlotMain) != 0u;
+                case BgmState::Boss:      return (mask & (kBgmSlotBoss | kBgmSlotMain)) != 0u;
+                case BgmState::Bonus:     return (mask & (kBgmSlotBonus | kBgmSlotMain)) != 0u;
+                case BgmState::OtherBgm:  return (mask & kBgmSlotMain) != 0u;
+                case BgmState::Stopped:   return false;
+            }
+            return false;
     }
     return false;
 }
@@ -101,8 +131,10 @@ void Machine::set_audio_config(const AudioMixConfig& cfg) {
     clamped.fm_gain     = std::clamp(clamped.fm_gain,     0.0f, 1.5f);
     clamped.ssg_gain    = std::clamp(clamped.ssg_gain,    0.0f, 1.5f);
     clamped.pcm_gain    = std::clamp(clamped.pcm_gain,    0.0f, 1.5f);
+    clamped.custom_bgm_slots_mask &= 0x07u;
 
-    const bool mode_changed = (clamped.custom_bgm_mode != audio_cfg_.custom_bgm_mode);
+    const bool routing_changed = (clamped.custom_bgm_mode != audio_cfg_.custom_bgm_mode) ||
+                                 (clamped.custom_bgm_slots_mask != audio_cfg_.custom_bgm_slots_mask);
     const bool was_muting = should_mute_bgm_state(bgm_state_);
     audio_cfg_ = clamped;
     const bool now_muting = should_mute_bgm_state(bgm_state_);
@@ -116,7 +148,7 @@ void Machine::set_audio_config(const AudioMixConfig& cfg) {
             z80_.assert_nmi();
         }
     }
-    if (mode_changed) {
+    if (routing_changed) {
         ++bgm_seq_;
     }
 }
@@ -135,6 +167,12 @@ Machine::Machine() : main_bus_(mem_), sub_bus_(mem_) {
         if (is_main_theme_cmd(cmd)) {
             last_bgm_cmd_ = cmd;
             update_bgm_state(BgmState::MainTheme);
+        } else if (is_boss_theme_cmd(cmd)) {
+            last_bgm_cmd_ = cmd;
+            update_bgm_state(BgmState::Boss);
+        } else if (is_bonus_theme_cmd(cmd)) {
+            last_bgm_cmd_ = cmd;
+            update_bgm_state(BgmState::Bonus);
         } else if (is_bgm_cmd(cmd)) {
             last_bgm_cmd_ = cmd;
             update_bgm_state(BgmState::OtherBgm);
@@ -580,9 +618,36 @@ bool Machine::load_state(std::span<const uint8_t> data) {
         if (tid >= 0x09u && tid <= 0x0Du) {
             bgm_state_ = BgmState::MainTheme;
             last_bgm_cmd_ = static_cast<uint8_t>(0xADu + (tid - 0x09u));
-        } else if (tid >= 0x01u && tid <= 0x12u) {
+        } else if (tid == 0x02u) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xA4u;
+        } else if (tid == 0x03u) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xA5u;
+        } else if (tid == 0x04u) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xA6u;
+        } else if (tid == 0x07u) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xAAu;
+        } else if (tid == 0x08u) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xABu;
+        } else if (tid == 0x0Eu) {
+            bgm_state_ = BgmState::Boss;
+            last_bgm_cmd_ = 0xB2u;
+        } else if (tid == 0x11u) {
+            bgm_state_ = BgmState::Bonus;
+            last_bgm_cmd_ = 0xB8u;
+        } else if (tid == 0x01u) {
             bgm_state_ = BgmState::OtherBgm;
-            last_bgm_cmd_ = 0u;
+            last_bgm_cmd_ = 0xA3u;
+        } else if (tid == 0x10u) {
+            bgm_state_ = BgmState::OtherBgm;
+            last_bgm_cmd_ = 0xB7u;
+        } else if (tid == 0x12u) {
+            bgm_state_ = BgmState::OtherBgm;
+            last_bgm_cmd_ = 0xB9u;
         } else {
             bgm_state_ = BgmState::Stopped;
             last_bgm_cmd_ = 0u;

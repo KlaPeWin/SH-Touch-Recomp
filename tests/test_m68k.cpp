@@ -476,10 +476,18 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
             expect(Machine::is_bgm_cmd(c), "audio_bgm: main theme cmd missing from is_bgm_cmd");
             expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: main theme cmd misclassified as stop");
         }
-        for (uint8_t c : {uint8_t(0xA3), uint8_t(0xA4), uint8_t(0xA5), uint8_t(0xA6),
-                          uint8_t(0xAA), uint8_t(0xAB), uint8_t(0xB2), uint8_t(0xB7),
-                          uint8_t(0xB8), uint8_t(0xB9)}) {
+        for (uint8_t c : {uint8_t(0xA4), uint8_t(0xA5), uint8_t(0xA6), uint8_t(0xAA), uint8_t(0xAB), uint8_t(0xB2)}) {
+            expect(Machine::is_boss_theme_cmd(c), "audio_bgm: boss theme cmd not recognized");
+            expect(Machine::is_bgm_cmd(c), "audio_bgm: boss theme cmd missing from is_bgm_cmd");
+            expect(!Machine::is_main_theme_cmd(c), "audio_bgm: boss theme misclassified as main");
+            expect(!Machine::is_bonus_theme_cmd(c), "audio_bgm: boss theme misclassified as bonus");
+        }
+        expect(Machine::is_bonus_theme_cmd(0xB8u), "audio_bgm: bonus theme 0xB8 not recognized");
+        expect(Machine::is_bgm_cmd(0xB8u), "audio_bgm: bonus theme 0xB8 missing from is_bgm_cmd");
+        for (uint8_t c : {uint8_t(0xA3), uint8_t(0xB7), uint8_t(0xB9)}) {
             expect(!Machine::is_main_theme_cmd(c), "audio_bgm: other BGM misclassified as main theme");
+            expect(!Machine::is_boss_theme_cmd(c), "audio_bgm: other BGM misclassified as boss");
+            expect(!Machine::is_bonus_theme_cmd(c), "audio_bgm: other BGM misclassified as bonus");
             expect(Machine::is_bgm_cmd(c), "audio_bgm: other BGM cmd missing from is_bgm_cmd");
             expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: other BGM misclassified as stop");
         }
@@ -492,40 +500,63 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
             expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: SFX/voice misclassified as stop");
         }
 
-        // 2. Verify BGM interception preserves SFX & voices
+        // 2. Verify per-slot & AllBgm interception preserves SFX & voices
         Machine m;
         expect(m.load_rom(roms), "audio_bgm: load_rom failed");
         auto& cmd_cb = m.memory_mut().on_sound_cmd;
         expect(static_cast<bool>(cmd_cb), "audio_bgm: on_sound_cmd callback missing");
 
+        // Per-slot mode: Main + Boss loaded, Bonus empty
         sh::hw::AudioMixConfig acfg;
         acfg.custom_bgm_mode = CustomBgmMode::MainTheme;
+        acfg.custom_bgm_slots_mask = sh::hw::kBgmSlotMain | sh::hw::kBgmSlotBoss;
         m.set_audio_config(acfg);
 
         cmd_cb(0xADu);
         expect(m.bgm_state() == BgmState::MainTheme, "audio_bgm: 0xAD did not enter MainTheme");
-        expect(m.last_z80_latch() == 0x00u, "audio_bgm: MainTheme mode did not mute 0xAD");
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: Main slot did not mute 0xAD");
         cmd_cb(0x87u); // Voice 1
         expect(m.bgm_state() == BgmState::MainTheme, "audio_bgm: voice 0x87 altered BgmState");
         expect(m.last_z80_latch() == 0x87u, "audio_bgm: voice 0x87 was unexpectedly muted");
-        cmd_cb(0xAAu); // Boss / Music 1
-        expect(m.bgm_state() == BgmState::OtherBgm, "audio_bgm: 0xAA did not enter OtherBgm");
-        expect(m.last_z80_latch() == 0xAAu, "audio_bgm: MainTheme mode unexpectedly muted boss 0xAA");
+        cmd_cb(0xAAu); // Boss
+        expect(m.bgm_state() == BgmState::Boss, "audio_bgm: 0xAA did not enter Boss");
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: Boss slot did not mute 0xAA");
+        cmd_cb(0xB8u); // Bonus (empty -> stay original)
+        expect(m.bgm_state() == BgmState::Bonus, "audio_bgm: 0xB8 did not enter Bonus");
+        expect(m.last_z80_latch() == 0xB8u, "audio_bgm: empty Bonus slot unexpectedly muted 0xB8");
+        cmd_cb(0xB9u); // Name entry (OtherBgm -> stay original in per-slot mode)
+        expect(m.bgm_state() == BgmState::OtherBgm, "audio_bgm: 0xB9 did not enter OtherBgm");
+        expect(m.last_z80_latch() == 0xB9u, "audio_bgm: per-slot mode unexpectedly muted 0xB9");
+
+        // Per-slot mode: Bonus only
+        acfg.custom_bgm_slots_mask = sh::hw::kBgmSlotBonus;
+        m.set_audio_config(acfg);
+        cmd_cb(0xB8u);
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: Bonus-only slot did not mute 0xB8");
+        cmd_cb(0xADu);
+        expect(m.last_z80_latch() == 0xADu, "audio_bgm: Bonus-only slot unexpectedly muted 0xAD");
+
         cmd_cb(0x00u);
         expect(m.bgm_state() == BgmState::Stopped, "audio_bgm: 0x00 did not stop BGM state");
 
+        // AllBgm fallback: Main slot only mutes Boss, Bonus, and OtherBgm
         acfg.custom_bgm_mode = CustomBgmMode::AllBgm;
+        acfg.custom_bgm_slots_mask = sh::hw::kBgmSlotMain;
         m.set_audio_config(acfg);
         cmd_cb(0xAAu);
-        expect(m.bgm_state() == BgmState::OtherBgm, "audio_bgm: AllBgm 0xAA state mismatch");
-        expect(m.last_z80_latch() == 0x00u, "audio_bgm: AllBgm mode did not mute 0xAA");
+        expect(m.bgm_state() == BgmState::Boss, "audio_bgm: AllBgm 0xAA state mismatch");
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: AllBgm mode did not mute boss 0xAA");
+        cmd_cb(0xB8u);
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: AllBgm mode did not mute bonus 0xB8");
+        cmd_cb(0xB9u);
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: AllBgm mode did not mute name entry 0xB9");
         cmd_cb(0xB5u); // Shot SFX
         expect(m.last_z80_latch() == 0xB5u, "audio_bgm: AllBgm mode muted shot SFX 0xB5");
 
         // Live toggle off -> resumes last BGM command
         acfg.custom_bgm_mode = CustomBgmMode::Off;
         m.set_audio_config(acfg);
-        expect(m.last_z80_latch() == 0xAAu, "audio_bgm: disabling custom BGM did not resend last BGM cmd");
+        expect(m.last_z80_latch() == 0xB9u, "audio_bgm: disabling custom BGM did not resend last BGM cmd");
 
         // 3. Verify master=0 produces pure silence & SegaPcm gain scaling
         acfg.master_gain = 0.0f;
