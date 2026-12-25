@@ -59,4 +59,13 @@
     <string name="coin">MONEDA</string>
     <string name="start">INICIO</string>
     <string name="fire">FUEGO</string>
+    <string name="display_perf">Pantalla y rendimiento</string>
+    <string name="widescreen_auto">Pantalla ancha automática (hasta 21:9)</string>
+    <string name="widescreen_cull_fix">Corrección de aparición lateral (parche 68k)</string>
+    <string name="hires_render">Alta resolución (Hi-Res 2× / 3×)</string>
+    <string name="fps_mode">Frecuencia de imagen (FPS)</string>
+    <string name="fps_auto">Automático (Hz de pantalla)</string>
+    <string name="fps_120">120 FPS (fluido)</string>
+    <string name="fps_90">90 FPS (fluido)</string>
+    <string name="fps_60">60 FPS (original)</string>
 </resources>

@@ -59,4 +59,13 @@
     <string name="coin">XU</string>
     <string name="start">BẮT ĐẦU</string>
     <string name="fire">BẮN</string>
+    <string name="display_perf">Hiển thị và hiệu năng</string>
+    <string name="widescreen_auto">Màn hình rộng tự động (tối đa 21:9)</string>
+    <string name="widescreen_cull_fix">Sửa mất vật thể ở rìa (vá 68k)</string>
+    <string name="hires_render">Độ phân giải cao (Hi-Res 2× / 3×)</string>
+    <string name="fps_mode">Tốc độ khung hình (FPS)</string>
+    <string name="fps_auto">Tự động (Hz màn hình)</string>
+    <string name="fps_120">120 FPS (mượt)</string>
+    <string name="fps_90">90 FPS (mượt)</string>
+    <string name="fps_60">60 FPS (gốc)</string>
 </resources>

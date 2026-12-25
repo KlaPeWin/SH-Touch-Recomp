@@ -59,4 +59,13 @@
     <string name="coin">MONETA</string>
     <string name="start">START</string>
     <string name="fire">OGIEŃ</string>
+    <string name="display_perf">Obraz i wydajność</string>
+    <string name="widescreen_auto">Automatyczny szeroki ekran (do 21:9)</string>
+    <string name="widescreen_cull_fix">Poprawka znikania na bokach (łatka 68k)</string>
+    <string name="hires_render">Wysoka rozdzielczość (2× / 3×)</string>
+    <string name="fps_mode">Klatki na sekundę (FPS)</string>
+    <string name="fps_auto">Automatycznie (Hz ekranu)</string>
+    <string name="fps_120">120 FPS (płynnie)</string>
+    <string name="fps_90">90 FPS (płynnie)</string>
+    <string name="fps_60">60 FPS (oryginał)</string>
 </resources>

@@ -59,4 +59,13 @@
     <string name="coin">MÜNZE</string>
     <string name="start">START</string>
     <string name="fire">FEUER</string>
+    <string name="display_perf">Grafik &amp; Leistung</string>
+    <string name="widescreen_auto">Automatischer Breitbildmodus (bis 21:9)</string>
+    <string name="widescreen_cull_fix">Breitbild-Pop-in-Fix (68k-Patch)</string>
+    <string name="hires_render">Hohe Auflösung (Hi-Res 2× / 3×)</string>
+    <string name="fps_mode">Bildrate (FPS)</string>
+    <string name="fps_auto">Automatisch (Display-Hz)</string>
+    <string name="fps_120">120 FPS (flüssig)</string>
+    <string name="fps_90">90 FPS (flüssig)</string>
+    <string name="fps_60">60 FPS (Original)</string>
 </resources>

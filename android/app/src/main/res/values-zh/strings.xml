@@ -59,4 +59,13 @@
     <string name="coin">投币</string>
     <string name="start">开始</string>
     <string name="fire">射击</string>
+    <string name="display_perf">画面与性能</string>
+    <string name="widescreen_auto">自动宽屏（最高 21:9）</string>
+    <string name="widescreen_cull_fix">宽屏边缘弹出修复（68k 补丁）</string>
+    <string name="hires_render">高分辨率渲染（2× / 3×）</string>
+    <string name="fps_mode">帧率（FPS）</string>
+    <string name="fps_auto">自动（屏幕刷新率）</string>
+    <string name="fps_120">120 FPS（流畅）</string>
+    <string name="fps_90">90 FPS（流畅）</string>
+    <string name="fps_60">60 FPS（原版）</string>
 </resources>
