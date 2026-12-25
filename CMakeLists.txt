@@ -127,6 +127,39 @@ if(SH_BUILD_DESKTOP AND TARGET sh_hardware AND EXISTS "${CMAKE_SOURCE_DIR}/src/d
                     "C:/msys64/mingw64/bin/libwinpthread-1.dll" "$<TARGET_FILE_DIR:sh_desktop>"
             )
         endif()
+
+        # Full Windows PC Port (Flightstick, CRT GL3.3, Mixer, Custom BGM via Media Foundation, Pause Menu)
+        if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/src/pc/main.cpp")
+            add_executable(sh_pc
+                src/pc/pc_config.cpp
+                src/pc/pc_bgm_player.cpp
+                src/pc/pc_input.cpp
+                src/pc/pc_renderer.cpp
+                src/pc/pc_menu.cpp
+                src/pc/main.cpp
+            )
+            target_link_libraries(sh_pc PRIVATE sh_hardware opengl32 comdlg32 mfplat mfreadwrite mfuuid ole32)
+            if(TARGET SDL2::SDL2)
+                target_link_libraries(sh_pc PRIVATE SDL2::SDL2)
+            else()
+                target_include_directories(sh_pc PRIVATE ${SDL2_INCLUDE_DIRS})
+                target_link_libraries(sh_pc PRIVATE ${SDL2_LIBRARIES})
+            endif()
+            if(EXISTS "C:/msys64/mingw64/bin/SDL2.dll")
+                add_custom_command(TARGET sh_pc POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "C:/msys64/mingw64/bin/SDL2.dll" "$<TARGET_FILE_DIR:sh_pc>"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "C:/msys64/mingw64/bin/zlib1.dll" "$<TARGET_FILE_DIR:sh_pc>"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "C:/msys64/mingw64/bin/libgcc_s_seh-1.dll" "$<TARGET_FILE_DIR:sh_pc>"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "C:/msys64/mingw64/bin/libstdc++-6.dll" "$<TARGET_FILE_DIR:sh_pc>"
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "C:/msys64/mingw64/bin/libwinpthread-1.dll" "$<TARGET_FILE_DIR:sh_pc>"
+                )
+            endif()
+        endif()
     endif()
 endif()
 

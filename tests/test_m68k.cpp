@@ -5,6 +5,7 @@
 
 #ifdef SH_TEST_HARDWARE
 #include "hardware/machine.hpp"
+#include "pc/pc_input_math.hpp"
 #endif
 
 #ifdef SH_HAS_RECOMPILED
@@ -676,6 +677,38 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
         if (g_fail == 0) {
             std::cout << "[PASS] audio_mixer_and_bgm: commands, interception, master mute, PCM gain & savestate BGM exact\n";
         }
+    }
+
+    // PC Port Input Math Test (deadzone, expo curve, ADC polarity, Mega-Drive relative integration)
+    {
+        std::cout << "=== PC Port Input Math Test ===\n";
+        expect(sh::pc::apply_deadzone_and_expo(0.05f, 0.10f, 0.25f) == 0.0f, "pc_input: inside deadzone not zero");
+        expect(sh::pc::apply_deadzone_and_expo(-0.09f, 0.10f, 0.25f) == 0.0f, "pc_input: neg inside deadzone not zero");
+        expect(std::abs(sh::pc::apply_deadzone_and_expo(1.0f, 0.10f, 0.50f) - 1.0f) < 0.001f, "pc_input: full pos not 1.0");
+        expect(std::abs(sh::pc::apply_deadzone_and_expo(-1.0f, 0.10f, 0.50f) + 1.0f) < 0.001f, "pc_input: full neg not -1.0");
+        const float lin_mid = sh::pc::apply_deadzone_and_expo(0.55f, 0.10f, 0.0f);
+        const float exp_mid = sh::pc::apply_deadzone_and_expo(0.55f, 0.10f, 0.60f);
+        expect(std::abs(lin_mid - 0.5f) < 0.001f, "pc_input: linear midpoint mismatch");
+        expect(exp_mid > 0.0f && exp_mid < lin_mid, "pc_input: expo did not soften midpoint");
+
+        uint8_t ax = 0, ay = 0;
+        sh::pc::pilot_to_adc(-1.0f, -1.0f, ax, ay);
+        expect(ax == 0xE0u && ay == 0xA0u, "pc_input: top-left ADC polarity mismatch");
+        sh::pc::pilot_to_adc(0.0f, 0.0f, ax, ay);
+        expect(ax == 0x80u && ay == 0x80u, "pc_input: center ADC polarity mismatch");
+        sh::pc::pilot_to_adc(1.0f, 1.0f, ax, ay);
+        expect(ax == 0x20u && ay == 0x60u, "pc_input: bottom-right ADC polarity mismatch");
+
+        float px = 0.0f, py = 0.0f;
+        sh::pc::step_relative_pilot(px, py, 1.0f, -1.0f, 1.0f, 0.25f);
+        expect(px > 0.4f && py < -0.4f, "pc_input: relative move mismatch");
+        const float held_x = px, held_y = py;
+        sh::pc::step_relative_pilot(px, py, 0.0f, 0.0f, 1.0f, 0.50f);
+        expect(px == held_x && py == held_y, "pc_input: relative mode did not hold position on release");
+        sh::pc::step_relative_pilot(px, py, 1.0f, -1.0f, 2.0f, 2.0f);
+        expect(px == 1.0f && py == -1.0f, "pc_input: relative mode failed to clamp to [-1..1]");
+
+        std::cout << "[PASS] pc_input_math: deadzone, expo, ADC polarity & Mega-Drive relative exact\n";
     }
 #endif
     return g_fail;
