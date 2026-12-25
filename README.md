@@ -42,6 +42,14 @@ On macOS or Linux, run `cd android && ./gradlew assembleDebug`. Install `android
 
 The pause menu has four local save slots. **Save** replaces the state in that slot. **Load** restores the selected state and resumes play. **Reset** restarts the game.
 
+### Audio mixer & custom BGM
+
+Open the gear menu and scroll to **Audio mixer & custom BGM** to balance Master, FM music (YM2203), SSG synth, SegaPCM voices/SFX and custom BGM volume independently.
+
+You can also bring your own audio tracks (MP3, OGG, FLAC or WAV) for three separate slots — **Main theme**, **Boss theme** and **Bonus stage** — while keeping all original arcade sound effects and voices intact. Choose **Per slot** to leave unassigned slots on the original arcade music, or **All BGM** to cover every music cue. No audio files are bundled with the app.
+
+> **Fun recommendation:** If you are looking for a great custom Main theme track to try with your own local audio file, check out Takenobu Mitsuyoshi's iconic vocal *Space Harrier* arrangement on YouTube: <https://youtu.be/Rd8pfjZTh0Q>.
+
 ### Languages
 
 The app follows the device language and defaults to English. On Android 13 and later, you can also choose an app language in Android settings. The interface supports English, German, Japanese, Simplified Chinese, Vietnamese, Korean, Polish, French, Portuguese and Spanish. The original game text is unchanged. Low-level ROM diagnostics may appear in English.
