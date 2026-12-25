@@ -4,6 +4,21 @@ Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save sl
 
 **Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
+## [Download v0.3 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.3)
+
+Install **SH-Touch-Recomp-0.3-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have the signed v0.2 release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
+
+![SH Touch Recomp](docs/quiver/header.webp)
+
+### New in 0.3
+
+Open the gear menu and look under **Display & performance** on the new full-screen settings page.
+
+- **Auto widescreen** extends the scene in landscape up to 21:9. The optional 68k patch reduces objects popping into view at the edges. Turn off widescreen for the original framing.
+- **Hi-Res** renders at twice the original resolution on Android. Turn it off to reduce GPU and CPU workload.
+- **Frame rate** offers Auto, 60, 90 and 120 FPS. Game logic stays at 60 Hz. Higher refresh modes interpolate between frames on supported displays. Actual performance depends on your device.
+- The renderer skips redundant work and caches tile data. The new settings are available in all ten interface languages.
+
 ## Build for Android
 
 You need an ARM64 device running Android 8.0 or later with OpenGL ES 3.0. On your build machine, install JDK 17 or 21, Android SDK Platform 35, NDK 27.3.13750724 and CMake 3.31.6. Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and Android SDK directories.

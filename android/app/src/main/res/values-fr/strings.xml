@@ -62,7 +62,7 @@
     <string name="display_perf">Affichage et performances</string>
     <string name="widescreen_auto">Écran large automatique (jusqu’à 21:9)</string>
     <string name="widescreen_cull_fix">Correction d’apparition latérale (patch 68k)</string>
-    <string name="hires_render">Rendu haute résolution (2× / 3×)</string>
+    <string name="hires_render">Rendu haute résolution (2×)</string>
     <string name="fps_mode">Fréquence d’images (FPS)</string>
     <string name="fps_auto">Automatique (Hz de l’écran)</string>
     <string name="fps_120">120 FPS (fluide)</string>

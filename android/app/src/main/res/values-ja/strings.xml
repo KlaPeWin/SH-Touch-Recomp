@@ -62,7 +62,7 @@
     <string name="display_perf">表示とパフォーマンス</string>
     <string name="widescreen_auto">自動ワイド画面（最大21:9）</string>
     <string name="widescreen_cull_fix">ワイド端の表示抜け修正（68kパッチ）</string>
-    <string name="hires_render">高解像度レンダリング（2× / 3×）</string>
+    <string name="hires_render">高解像度レンダリング（2×）</string>
     <string name="fps_mode">フレームレート（FPS）</string>
     <string name="fps_auto">自動（ディスプレイHz）</string>
     <string name="fps_120">120 FPS（なめらか）</string>

@@ -63,7 +63,7 @@
     <string name="display_perf">Display &amp; performance</string>
     <string name="widescreen_auto">Auto widescreen (up to 21:9)</string>
     <string name="widescreen_cull_fix">Widescreen pop-in fix (68k patch)</string>
-    <string name="hires_render">Hi-Res rendering (2× / 3×)</string>
+    <string name="hires_render">Hi-Res rendering (2×)</string>
     <string name="fps_mode">Frame rate (FPS)</string>
     <string name="fps_auto">Auto (display Hz)</string>
     <string name="fps_120">120 FPS (smooth)</string>

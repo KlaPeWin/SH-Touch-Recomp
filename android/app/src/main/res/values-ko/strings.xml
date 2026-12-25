@@ -62,7 +62,7 @@
     <string name="display_perf">화면 및 성능</string>
     <string name="widescreen_auto">자동 와이드스크린 (최대 21:9)</string>
     <string name="widescreen_cull_fix">와이드 가장자리 팝인 수정 (68k 패치)</string>
-    <string name="hires_render">고해상도 렌더링 (2× / 3×)</string>
+    <string name="hires_render">고해상도 렌더링 (2×)</string>
     <string name="fps_mode">프레임 속도 (FPS)</string>
     <string name="fps_auto">자동 (화면 Hz)</string>
     <string name="fps_120">120 FPS (부드럽게)</string>

@@ -62,7 +62,7 @@
     <string name="display_perf">Tela e desempenho</string>
     <string name="widescreen_auto">Tela ampla automática (até 21:9)</string>
     <string name="widescreen_cull_fix">Correção de aparição lateral (patch 68k)</string>
-    <string name="hires_render">Alta resolução (Hi-Res 2× / 3×)</string>
+    <string name="hires_render">Alta resolução (Hi-Res 2×)</string>
     <string name="fps_mode">Taxa de quadros (FPS)</string>
     <string name="fps_auto">Automático (Hz da tela)</string>
     <string name="fps_120">120 FPS (suave)</string>
