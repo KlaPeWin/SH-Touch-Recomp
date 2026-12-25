@@ -23,8 +23,8 @@
 
 namespace {
 
-constexpr int kFbW = 320;
-constexpr int kFbH = 224;
+constexpr int kDefaultFbW = 320;
+constexpr int kDefaultFbH = 224;
 
 // Lock-free stereo ring buffer (16384 stereo frames ~ 370 ms max latency)
 constexpr size_t kRingFrames = 16384;
@@ -97,7 +97,13 @@ struct NativeState {
     std::mutex cfg_mutex;
     std::unique_ptr<sh::rom::RomSet> roms;
     std::unique_ptr<sh::hw::Machine> machine;
-    std::array<uint32_t, kFbW * kFbH> fb_front{};
+    std::vector<uint32_t> fb_front = std::vector<uint32_t>(kDefaultFbW * kDefaultFbH, 0xFF000000u);
+    int fb_w = kDefaultFbW;
+    int fb_h = kDefaultFbH;
+    int tex_w = 0;
+    int tex_h = 0;
+    int logical_w = kDefaultFbW;
+    int render_scale = 1;
     std::atomic<bool> fb_dirty{false};
     AudioRing audio;
     bool initialized = false;
@@ -115,10 +121,29 @@ struct NativeState {
     GLint loc_crt_mode = -1;
     GLint loc_crt_out = -1;
     GLint loc_crt_src = -1;
+    GLint loc_crt_scan = -1;
 
     GLint loc_glow_tex = -1;
     GLint loc_glow_inner = -1;
 };
+
+static void copy_machine_fb_locked(NativeState& st) {
+    if (!st.machine) return;
+    const int fw = st.machine->framebuffer_width();
+    const int fh = st.machine->framebuffer_height();
+    const size_t n = static_cast<size_t>(fw) * static_cast<size_t>(fh);
+    const auto vc = st.machine->video_config();
+    std::lock_guard<std::mutex> fblock(st.fb_mutex);
+    if (st.fb_front.size() != n) {
+        st.fb_front.resize(n);
+    }
+    std::memcpy(st.fb_front.data(), st.machine->framebuffer(), n * sizeof(uint32_t));
+    st.fb_w = fw;
+    st.fb_h = fh;
+    st.logical_w = vc.logical_width;
+    st.render_scale = vc.scale;
+    st.fb_dirty.store(true, std::memory_order_release);
+}
 
 NativeState g_state;
 
@@ -145,6 +170,7 @@ uniform sampler2D uTex;
 uniform int uCrtMode;
 uniform vec2 uOutputSize;
 uniform vec2 uSourceSize;
+uniform vec2 uScanSize;
 
 out vec4 fragColor;
 
@@ -272,6 +298,10 @@ void main() {
         return;
     }
 
+    // Hi-Res path (2x/3x internal resolution): avoid coarse 224p texel snapping so
+    // crisp perspective road lines and Hi-Res sprites shine while keeping classic CRT feel.
+    bool isHiRes = (uSourceSize.y > 240.0);
+
     if (uCrtMode == 1) {
         // CRT-Lottes (RetroArch classic look)
         vec2 uv = warpUv(vUv, vec2(0.024, 0.036));
@@ -280,16 +310,28 @@ void main() {
             fragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
-        vec3 col = triScan(uv, -8.0, -2.8);
-        vec3 bloom = triBloom(uv);
-        col += bloom * 0.14;
-        col *= shadowMask(gl_FragCoord.xy, 0.74, 1.15);
+        vec3 col;
+        if (isHiRes) {
+            vec2 tx = vec2(0.65 / uSourceSize.x, 0.0);
+            vec3 cL = toLinear(texture(uTex, clamp(uv - tx, vec2(0.0), vec2(1.0))).rgb);
+            vec3 cC = toLinear(texture(uTex, clamp(uv, vec2(0.0), vec2(1.0))).rgb);
+            vec3 cR = toLinear(texture(uTex, clamp(uv + tx, vec2(0.0), vec2(1.0))).rgb);
+            col = cL * 0.20 + cC * 0.60 + cR * 0.20;
+            float scan = 0.84 + 0.16 * cos(uv.y * uScanSize.y * 6.2831853);
+            col *= scan;
+            col += cC * 0.06;
+        } else {
+            col = triScan(uv, -8.0, -2.8);
+            vec3 bloom = triBloom(uv);
+            col += bloom * 0.14;
+        }
+        col *= shadowMask(gl_FragCoord.xy, 0.78, 1.12);
         // Gentle vignette
         vec2 vigPos = uv * 2.0 - 1.0;
         float vig = 1.0 - dot(vigPos * vigPos, vec2(0.09, 0.12));
         col *= clamp(vig, 0.75, 1.0);
         // Slight warmth & brightness compensation for mask + scanlines
-        col *= 1.18;
+        col *= (isHiRes ? 1.12 : 1.18);
         fragColor = vec4(toSrgb(clamp(col, 0.0, 1.0)) * cm, 1.0);
         return;
     }
@@ -302,20 +344,33 @@ void main() {
             fragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
-        vec3 c0 = horz5(uv, 0.0, -2.6);
-        vec3 cu = horz3(uv, -1.0, -2.6);
-        vec3 cd = horz3(uv,  1.0, -2.6);
-        float dy = texDist(uv).y;
-        float lum0 = dot(c0, vec3(0.299, 0.587, 0.114));
-        float lumU = dot(cu, vec3(0.299, 0.587, 0.114));
-        float lumD = dot(cd, vec3(0.299, 0.587, 0.114));
-        // Luminance-modulated beam width: bright pixels swell vertically
-        float w0 = exp(-pow(abs(dy) / (0.28 + 0.34 * pow(lum0, 0.7)), 2.2));
-        float wu = exp(-pow(abs(dy - 1.0) / (0.28 + 0.34 * pow(lumU, 0.7)), 2.2));
-        float wd = exp(-pow(abs(dy + 1.0) / (0.28 + 0.34 * pow(lumD, 0.7)), 2.2));
-        vec3 col = c0 * w0 + cu * wu + cd * wd;
-        col += triBloom(uv) * 0.18;
-        col *= apertureMask(gl_FragCoord.xy, 0.72, 1.16);
+        vec3 col;
+        if (isHiRes) {
+            vec2 tx = vec2(0.75 / uSourceSize.x, 0.0);
+            vec3 cL = toLinear(texture(uTex, clamp(uv - tx, vec2(0.0), vec2(1.0))).rgb);
+            vec3 cC = toLinear(texture(uTex, clamp(uv, vec2(0.0), vec2(1.0))).rgb);
+            vec3 cR = toLinear(texture(uTex, clamp(uv + tx, vec2(0.0), vec2(1.0))).rgb);
+            col = cL * 0.22 + cC * 0.56 + cR * 0.22;
+            float lum = dot(col, vec3(0.299, 0.587, 0.114));
+            float scanDepth = mix(0.24, 0.07, clamp(lum, 0.0, 1.0));
+            float scan = (1.0 - scanDepth) + scanDepth * cos(uv.y * uScanSize.y * 6.2831853);
+            col *= scan;
+            col += cC * 0.08;
+        } else {
+            vec3 c0 = horz5(uv, 0.0, -2.6);
+            vec3 cu = horz3(uv, -1.0, -2.6);
+            vec3 cd = horz3(uv,  1.0, -2.6);
+            float dy = texDist(uv).y;
+            float lum0 = dot(c0, vec3(0.299, 0.587, 0.114));
+            float lumU = dot(cu, vec3(0.299, 0.587, 0.114));
+            float lumD = dot(cd, vec3(0.299, 0.587, 0.114));
+            float w0 = exp(-pow(abs(dy) / (0.28 + 0.34 * pow(lum0, 0.7)), 2.2));
+            float wu = exp(-pow(abs(dy - 1.0) / (0.28 + 0.34 * pow(lumU, 0.7)), 2.2));
+            float wd = exp(-pow(abs(dy + 1.0) / (0.28 + 0.34 * pow(lumD, 0.7)), 2.2));
+            col = c0 * w0 + cu * wu + cd * wd;
+            col += triBloom(uv) * 0.18;
+        }
+        col *= apertureMask(gl_FragCoord.xy, 0.76, 1.14);
         // Subtle vignette
         vec2 vp = uv * 2.0 - 1.0;
         float vig = 1.0 - dot(vp * vp, vec2(0.11, 0.15));
@@ -323,20 +378,25 @@ void main() {
         // Very subtle top-left curved glass sheen
         vec2 glintPos = uv - vec2(0.16, 0.12);
         float glint = exp(-dot(glintPos * vec2(1.4, 2.2), glintPos * vec2(1.4, 2.2)) * 9.0) * 0.028;
-        vec3 outCol = toSrgb(clamp(col * 1.16, 0.0, 1.0)) + vec3(glint * 0.9, glint * 0.96, glint * 1.0);
+        vec3 outCol = toSrgb(clamp(col * (isHiRes ? 1.10 : 1.16), 0.0, 1.0)) + vec3(glint * 0.9, glint * 0.96, glint * 1.0);
         fragColor = vec4(outCol * cm, 1.0);
         return;
     }
 
-    // uCrtMode == 3: CRT-Scanlines (flat, sharp-bilinear + crisp scanlines)
-    vec2 p = vUv * uSourceSize;
-    vec2 f = fract(p);
-    vec2 sharp = (floor(p) + smoothstep(0.0, 1.0, clamp((f - 0.5) * 2.5 + 0.5, 0.0, 1.0))) / uSourceSize;
-    vec3 col = texture(uTex, clamp(sharp, vec2(0.0), vec2(1.0))).rgb;
-    float scan = 0.80 + 0.20 * sin(vUv.y * uSourceSize.y * 6.2831853 + 1.5707963);
+    // uCrtMode == 3: CRT-Scanlines (flat, crisp scanlines on logical 224p grid)
+    vec3 col;
+    if (isHiRes) {
+        col = texture(uTex, clamp(vUv, vec2(0.0), vec2(1.0))).rgb;
+    } else {
+        vec2 p = vUv * uSourceSize;
+        vec2 f = fract(p);
+        vec2 sharp = (floor(p) + smoothstep(0.0, 1.0, clamp((f - 0.5) * 2.5 + 0.5, 0.0, 1.0))) / uSourceSize;
+        col = texture(uTex, clamp(sharp, vec2(0.0), vec2(1.0))).rgb;
+    }
+    float scan = 0.84 + 0.16 * sin(vUv.y * uScanSize.y * 6.2831853 + 1.5707963);
     col *= scan;
-    col *= apertureMask(gl_FragCoord.xy, 0.92, 1.06);
-    fragColor = vec4(clamp(col * 1.08, 0.0, 1.0), 1.0);
+    col *= apertureMask(gl_FragCoord.xy, 0.93, 1.05);
+    fragColor = vec4(clamp(col * 1.06, 0.0, 1.0), 1.0);
 }
 )";
 
@@ -453,11 +513,41 @@ Java_de_klaus_sharrier_NativeBridge_nativeInit(JNIEnv* env, jobject, jbyteArray 
         return env->NewStringUTF("INIT");
     }
     g_state.audio.clear();
-    g_state.fb_front.fill(0xFF000000u);
-    g_state.fb_dirty.store(true, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
+        g_state.fb_w = kDefaultFbW;
+        g_state.fb_h = kDefaultFbH;
+        g_state.logical_w = kDefaultFbW;
+        g_state.render_scale = 1;
+        g_state.fb_front.assign(kDefaultFbW * kDefaultFbH, 0xFF000000u);
+        g_state.fb_dirty.store(true, std::memory_order_release);
+    }
     g_state.initialized = true;
     LOGI("Space Harrier initialized (%zu/%zu ROMs verified)", res.matched_count, res.total_expected);
     return env->NewStringUTF("");
+}
+
+JNIEXPORT void JNICALL
+Java_de_klaus_sharrier_NativeBridge_nativeSetVideoConfig(JNIEnv*, jobject,
+                                                         jint logical_w, jint scale,
+                                                         jboolean widescreen, jboolean cull_fix) {
+    std::lock_guard<std::mutex> lock(g_state.emu_mutex);
+    if (!g_state.initialized || !g_state.machine) return;
+    sh::video::VideoConfig cfg;
+    cfg.widescreen = (widescreen == JNI_TRUE);
+    cfg.logical_width = static_cast<int>(logical_w);
+    cfg.scale = static_cast<int>(scale);
+    g_state.machine->set_widescreen_culling_fix(cull_fix == JNI_TRUE);
+    g_state.machine->set_video_config(cfg);
+    copy_machine_fb_locked(g_state);
+}
+
+JNIEXPORT void JNICALL
+Java_de_klaus_sharrier_NativeBridge_nativeRenderInterpolated(JNIEnv*, jobject, jfloat alpha) {
+    std::lock_guard<std::mutex> lock(g_state.emu_mutex);
+    if (!g_state.initialized || !g_state.machine) return;
+    g_state.machine->render_interpolated(static_cast<float>(alpha));
+    copy_machine_fb_locked(g_state);
 }
 
 JNIEXPORT void JNICALL
@@ -478,13 +568,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeStepFrame(JNIEnv*, jobject,
 
     g_state.machine->step_frame();
     g_state.audio.push(g_state.machine->audio_buffer(), g_state.machine->audio_frame_count());
-
-    {
-        std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
-        std::memcpy(g_state.fb_front.data(), g_state.machine->framebuffer(),
-                    kFbW * kFbH * sizeof(uint32_t));
-        g_state.fb_dirty.store(true, std::memory_order_release);
-    }
+    copy_machine_fb_locked(g_state);
 }
 
 JNIEXPORT jint JNICALL
@@ -530,12 +614,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeLoadState(JNIEnv* env, jobject, jbyteA
     if (!g_state.initialized || !g_state.machine) return JNI_FALSE;
     if (!g_state.machine->load_state(buf)) return JNI_FALSE;
     g_state.audio.clear();
-    {
-        std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
-        std::memcpy(g_state.fb_front.data(), g_state.machine->framebuffer(),
-                    kFbW * kFbH * sizeof(uint32_t));
-        g_state.fb_dirty.store(true, std::memory_order_release);
-    }
+    copy_machine_fb_locked(g_state);
     return JNI_TRUE;
 }
 
@@ -576,6 +655,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeGlInit(JNIEnv*, jobject) {
         g_state.loc_crt_mode = glGetUniformLocation(g_state.prog_crt, "uCrtMode");
         g_state.loc_crt_out  = glGetUniformLocation(g_state.prog_crt, "uOutputSize");
         g_state.loc_crt_src  = glGetUniformLocation(g_state.prog_crt, "uSourceSize");
+        g_state.loc_crt_scan = glGetUniformLocation(g_state.prog_crt, "uScanSize");
     }
     if (g_state.prog_glow) {
         g_state.loc_glow_tex   = glGetUniformLocation(g_state.prog_glow, "uTex");
@@ -606,8 +686,13 @@ Java_de_klaus_sharrier_NativeBridge_nativeGlInit(JNIEnv*, jobject) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kFbW, kFbH, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 g_state.fb_front.data());
+    {
+        std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
+        g_state.tex_w = g_state.fb_w;
+        g_state.tex_h = g_state.fb_h;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, g_state.tex_w, g_state.tex_h, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, g_state.fb_front.data());
+    }
 }
 
 JNIEXPORT void JNICALL
@@ -652,10 +737,28 @@ Java_de_klaus_sharrier_NativeBridge_nativeGlRender(JNIEnv*, jobject) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g_state.tex);
 
+    int cur_fb_w = kDefaultFbW;
+    int cur_fb_h = kDefaultFbH;
+    int cur_logical_w = kDefaultFbW;
     if (g_state.fb_dirty.exchange(false, std::memory_order_acq_rel)) {
         std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kFbW, kFbH, GL_RGBA, GL_UNSIGNED_BYTE,
-                        g_state.fb_front.data());
+        cur_fb_w = g_state.fb_w;
+        cur_fb_h = g_state.fb_h;
+        cur_logical_w = g_state.logical_w;
+        if (cur_fb_w != g_state.tex_w || cur_fb_h != g_state.tex_h) {
+            g_state.tex_w = cur_fb_w;
+            g_state.tex_h = cur_fb_h;
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cur_fb_w, cur_fb_h, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, g_state.fb_front.data());
+        } else {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cur_fb_w, cur_fb_h,
+                            GL_RGBA, GL_UNSIGNED_BYTE, g_state.fb_front.data());
+        }
+    } else {
+        std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
+        cur_fb_w = g_state.fb_w;
+        cur_fb_h = g_state.fb_h;
+        cur_logical_w = g_state.logical_w;
     }
 
     glBindVertexArray(g_state.vao);
@@ -691,7 +794,8 @@ Java_de_klaus_sharrier_NativeBridge_nativeGlRender(JNIEnv*, jobject) {
     glUniform1i(g_state.loc_crt_tex, 0);
     glUniform1i(g_state.loc_crt_mode, cfg.crt_mode);
     glUniform2f(g_state.loc_crt_out, static_cast<float>(cfg.game_w), static_cast<float>(cfg.game_h));
-    glUniform2f(g_state.loc_crt_src, static_cast<float>(kFbW), static_cast<float>(kFbH));
+    glUniform2f(g_state.loc_crt_src, static_cast<float>(cur_fb_w), static_cast<float>(cur_fb_h));
+    glUniform2f(g_state.loc_crt_scan, static_cast<float>(cur_logical_w), static_cast<float>(kDefaultFbH));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 

@@ -227,7 +227,10 @@ class FlightstickOverlayView(
         stickCurY = py
 
         val play = playfieldRect()
-        val scaleX = (2.0f / (play.width().coerceAtLeast(1f) * 0.79f)) * settings.sensitivity
+        val lw = layout?.logicalWidth?.coerceAtLeast(320) ?: 320
+        // In widescreen Harrier still moves across the central 4:3 width, so keep 1:1 drag feel identical
+        val corePlayW = play.width().coerceAtLeast(1f) * (320f / lw.toFloat())
+        val scaleX = (2.0f / (corePlayW * 0.79f)) * settings.sensitivity
         val scaleY = (2.0f / (play.height().coerceAtLeast(1f) * 0.71f)) * settings.sensitivity
 
         pilotX = (pilotX + dx * scaleX).coerceIn(-1f, 1f)
@@ -270,7 +273,10 @@ class FlightstickOverlayView(
 
     private fun applyDirectTracking(px: Float, py: Float) {
         val play = playfieldRect()
-        val nx = ((px - play.left) / play.width().coerceAtLeast(1f)) * 2f - 1f
+        val lw = layout?.logicalWidth?.coerceAtLeast(320) ?: 320
+        val coreW = play.width().coerceAtLeast(1f) * (320f / lw.toFloat())
+        val coreLeft = play.centerX() - coreW * 0.5f
+        val nx = ((px - coreLeft) / coreW) * 2f - 1f
         val ny = ((py - play.top) / play.height().coerceAtLeast(1f)) * 2f - 1f
         pilotX = nx.coerceIn(-1f, 1f)
         pilotY = (if (settings.invertY) -ny else ny).coerceIn(-1f, 1f)

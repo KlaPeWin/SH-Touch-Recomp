@@ -24,9 +24,12 @@ class GameGlView(
     @Volatile
     private var currentLayout: ScreenLayout? = null
 
+    @Volatile
+    private var lastVideoKey: String = ""
+
     private var lastNs: Long = 0L
     private var accNs: Long = 0L
-    private val frameNs: Long = 16_666_667L // Exact 60 Hz pacing even on 120 Hz phones
+    private val frameNs: Long = 16_666_667L // Exact 60 Hz logic pacing even on 90/120 Hz phones
 
     init {
         setEGLContextClientVersion(3)
@@ -36,11 +39,24 @@ class GameGlView(
 
     fun updateLayout(layout: ScreenLayout) {
         currentLayout = layout
+        lastVideoKey = "" // force native video config sync on GL thread
         pushGlConfig()
     }
 
     fun updateVideoSettings() {
+        lastVideoKey = ""
         pushGlConfig()
+    }
+
+    private fun pushVideoConfigIfNeeded() {
+        val l = currentLayout ?: return
+        val ws = settings.widescreen && l.logicalWidth > 320
+        val cull = settings.widescreenCullingFix
+        val key = "${l.logicalWidth}x${l.renderScale}_${ws}_${cull}"
+        if (key != lastVideoKey) {
+            lastVideoKey = key
+            NativeBridge.nativeSetVideoConfig(l.logicalWidth, l.renderScale, ws, cull)
+        }
     }
 
     private fun pushGlConfig() {
@@ -83,6 +99,7 @@ class GameGlView(
         NativeBridge.nativeGlInit()
         lastNs = System.nanoTime()
         accNs = 0L
+        lastVideoKey = ""
         pushGlConfig()
     }
 
@@ -99,6 +116,7 @@ class GameGlView(
         lastNs = now
 
         if (emuActive) {
+            pushVideoConfigIfNeeded()
             accNs += delta
             var steps = 0
             while (accNs >= frameNs && steps < 2) {
@@ -108,6 +126,11 @@ class GameGlView(
                 steps++
             }
             if (accNs > frameNs * 2) accNs = 0L
+
+            if (settings.fpsMode != FpsMode.FPS_60) {
+                val alpha = (accNs.toFloat() / frameNs.toFloat()).coerceIn(0f, 1f)
+                NativeBridge.nativeRenderInterpolated(alpha)
+            }
         }
 
         pushGlConfig()

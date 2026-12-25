@@ -8,9 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import kotlin.math.abs
 import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -136,17 +138,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyRefreshRate() {
+        val targetHz = settings.fpsMode.targetHz
+        runCatching {
+            val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+            if (disp != null) {
+                val curMode = disp.mode
+                val sameRes = disp.supportedModes.filter {
+                    it.physicalWidth == curMode.physicalWidth && it.physicalHeight == curMode.physicalHeight
+                }.ifEmpty { disp.supportedModes.toList() }
+                val best = if (targetHz == 0) {
+                    sameRes.maxByOrNull { it.refreshRate }
+                } else {
+                    sameRes.minByOrNull { abs(it.refreshRate - targetHz.toFloat()) }
+                }
+                if (best != null) {
+                    val lp = window.attributes
+                    lp.preferredDisplayModeId = best.modeId
+                    lp.preferredRefreshRate = best.refreshRate
+                    window.attributes = lp
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val s = glView.holder.surface
+                    if (s != null && s.isValid) {
+                        val desired = if (targetHz == 0) (best?.refreshRate ?: 0f) else targetHz.toFloat()
+                        s.setFrameRate(desired, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                    }
+                }
+            }
+        }
+    }
+
     private fun refreshLayout() {
         val w = root.width
         val h = root.height
         if (w <= 0 || h <= 0) return
         val layout = ViewportLayout.compute(
             w, h, resources.displayMetrics.density,
-            settings.bezelStyle, settings.integerScaling, topCutoutPx
+            settings.bezelStyle, settings.integerScaling, topCutoutPx,
+            settings.widescreen, settings.hiRes, settings.fpsMode
         )
         bezelView.update(layout, settings.bezelStyle, settings.crtShader, settings.fireMode)
         overlay.updateLayout(layout)
         glView.updateLayout(layout)
+        applyRefreshRate()
     }
 
     private fun slotFile(slot: Int): File = File(saveDir, "slot_$slot.shss")

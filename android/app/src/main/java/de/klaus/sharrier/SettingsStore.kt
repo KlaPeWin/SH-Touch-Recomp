@@ -34,6 +34,13 @@ enum class OrientationMode {
     LANDSCAPE
 }
 
+enum class FpsMode(val targetHz: Int) {
+    AUTO(0),
+    FPS_120(120),
+    FPS_90(90),
+    FPS_60(60)
+}
+
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("sharrier_settings", Context.MODE_PRIVATE)
 
@@ -94,4 +101,22 @@ class SettingsStore(context: Context) {
     var overlayOpacity: Float
         get() = prefs.getFloat("overlay_opacity", 0.78f).coerceIn(0.2f, 1.0f)
         set(value) { prefs.edit().putFloat("overlay_opacity", value.coerceIn(0.2f, 1.0f)).apply() }
+
+    var widescreen: Boolean
+        get() = prefs.getBoolean("widescreen", true)
+        set(value) { prefs.edit().putBoolean("widescreen", value).apply() }
+
+    var widescreenCullingFix: Boolean
+        get() = prefs.getBoolean("widescreen_culling_fix", true)
+        set(value) { prefs.edit().putBoolean("widescreen_culling_fix", value).apply() }
+
+    var hiRes: Boolean
+        get() = prefs.getBoolean("hi_res", true)
+        set(value) { prefs.edit().putBoolean("hi_res", value).apply() }
+
+    var fpsMode: FpsMode
+        get() = runCatching {
+            FpsMode.valueOf(prefs.getString("fps_mode", FpsMode.AUTO.name)!!)
+        }.getOrDefault(FpsMode.AUTO)
+        set(value) { prefs.edit().putString("fps_mode", value.name).apply() }
 }
