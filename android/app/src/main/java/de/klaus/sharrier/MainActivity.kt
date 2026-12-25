@@ -207,6 +207,7 @@ class MainActivity : AppCompatActivity() {
         if (romPrompt.visibility != View.VISIBLE) {
             pushAudioConfig()
             glView.resetBgmPoll()
+            lastBgmState = NativeBridge.nativePollBgmState() and 0xFF
             glView.emuActive = true
             audioEngine.start()
             customBgmPlayer.updateForGameState(lastBgmState, settings.customBgmMode, true)
@@ -404,6 +405,7 @@ class MainActivity : AppCompatActivity() {
         applyRefreshRate()
         if (!isMenuPaused && !pauseMenuPage.isOpen && romPrompt.visibility != View.VISIBLE) {
             pushAudioConfig()
+            lastBgmState = NativeBridge.nativePollBgmState() and 0xFF
             glView.emuActive = true
             audioEngine.start()
             customBgmPlayer.updateForGameState(lastBgmState, settings.customBgmMode, true)
