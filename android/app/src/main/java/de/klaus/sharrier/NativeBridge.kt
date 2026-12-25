@@ -15,6 +15,8 @@ object NativeBridge {
     external fun nativeStepFrame(stickX: Int, stickY: Int, buttonsMask: Int, renderVideo: Boolean)
     external fun nativeSetVideoConfig(logicalW: Int, scale: Int, widescreen: Boolean, cullFix: Boolean)
     external fun nativeRenderInterpolated(alpha: Float)
+    external fun nativeSetAudioConfig(master: Float, fm: Float, ssg: Float, pcm: Float, customBgmMode: Int)
+    external fun nativePollBgmState(): Int
     external fun nativePullAudio(outBuffer: ShortArray, numStereoFrames: Int): Int
     external fun nativeReset()
     external fun nativeSaveState(): ByteArray?

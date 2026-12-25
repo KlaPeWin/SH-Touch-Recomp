@@ -41,6 +41,12 @@ enum class FpsMode(val targetHz: Int) {
     FPS_60(60)
 }
 
+enum class CustomBgmMode(val id: Int) {
+    OFF(0),
+    MAIN_THEME(1),
+    ALL_BGM(2)
+}
+
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("sharrier_settings", Context.MODE_PRIVATE)
 
@@ -119,4 +125,34 @@ class SettingsStore(context: Context) {
             FpsMode.valueOf(prefs.getString("fps_mode", FpsMode.AUTO.name)!!)
         }.getOrDefault(FpsMode.AUTO)
         set(value) { prefs.edit().putString("fps_mode", value.name).apply() }
+
+    var volMaster: Float
+        get() = prefs.getFloat("vol_master", 1.0f).coerceIn(0.0f, 1.0f)
+        set(value) { prefs.edit().putFloat("vol_master", value.coerceIn(0.0f, 1.0f)).apply() }
+
+    var volFm: Float
+        get() = prefs.getFloat("vol_fm", 1.0f).coerceIn(0.0f, 1.5f)
+        set(value) { prefs.edit().putFloat("vol_fm", value.coerceIn(0.0f, 1.5f)).apply() }
+
+    var volSsg: Float
+        get() = prefs.getFloat("vol_ssg", 1.0f).coerceIn(0.0f, 1.5f)
+        set(value) { prefs.edit().putFloat("vol_ssg", value.coerceIn(0.0f, 1.5f)).apply() }
+
+    var volPcm: Float
+        get() = prefs.getFloat("vol_pcm", 1.0f).coerceIn(0.0f, 1.5f)
+        set(value) { prefs.edit().putFloat("vol_pcm", value.coerceIn(0.0f, 1.5f)).apply() }
+
+    var volCustomBgm: Float
+        get() = prefs.getFloat("vol_custom_bgm", 0.85f).coerceIn(0.0f, 1.0f)
+        set(value) { prefs.edit().putFloat("vol_custom_bgm", value.coerceIn(0.0f, 1.0f)).apply() }
+
+    var customBgmMode: CustomBgmMode
+        get() = runCatching {
+            CustomBgmMode.valueOf(prefs.getString("custom_bgm_mode", CustomBgmMode.OFF.name)!!)
+        }.getOrDefault(CustomBgmMode.OFF)
+        set(value) { prefs.edit().putString("custom_bgm_mode", value.name).apply() }
+
+    var customBgmName: String
+        get() = prefs.getString("custom_bgm_name", "") ?: ""
+        set(value) { prefs.edit().putString("custom_bgm_name", value).apply() }
 }

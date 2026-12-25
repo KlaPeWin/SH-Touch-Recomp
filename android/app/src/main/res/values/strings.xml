@@ -69,4 +69,22 @@
     <string name="fps_120">120 FPS (smooth)</string>
     <string name="fps_90">90 FPS (smooth)</string>
     <string name="fps_60">60 FPS (original)</string>
+    <string name="audio_mixer">Audio mixer &amp; custom BGM</string>
+    <string name="vol_master">Master volume: %1$d%%</string>
+    <string name="vol_fm">FM music (YM2203): %1$d%%</string>
+    <string name="vol_ssg">SSG synth: %1$d%%</string>
+    <string name="vol_pcm">PCM voices &amp; SFX: %1$d%%</string>
+    <string name="vol_custom_bgm">Custom BGM volume: %1$d%%</string>
+    <string name="custom_bgm_header">Custom BGM (MP3 / OGG / FLAC / WAV)</string>
+    <string name="custom_bgm_none">No audio file selected</string>
+    <string name="custom_bgm_loaded">Loaded: %1$s</string>
+    <string name="custom_bgm_choose">Choose track</string>
+    <string name="custom_bgm_clear">Remove</string>
+    <string name="custom_bgm_mode">Custom BGM mode</string>
+    <string name="custom_bgm_off">Off (original arcade music)</string>
+    <string name="custom_bgm_main">Main theme only (keep boss &amp; jingles)</string>
+    <string name="custom_bgm_all">All BGM (keep all SFX &amp; voices)</string>
+    <string name="custom_bgm_saved">Custom BGM loaded: %1$s</string>
+    <string name="custom_bgm_removed">Custom BGM removed</string>
+    <string name="custom_bgm_error">Could not load audio file: %1$s</string>
 </resources>

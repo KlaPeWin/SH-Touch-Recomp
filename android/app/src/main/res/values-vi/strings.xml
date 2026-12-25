@@ -68,4 +68,22 @@
     <string name="fps_120">120 FPS (mượt)</string>
     <string name="fps_90">90 FPS (mượt)</string>
     <string name="fps_60">60 FPS (gốc)</string>
+    <string name="audio_mixer">Bộ trộn âm thanh &amp; BGM tùy chỉnh</string>
+    <string name="vol_master">Âm lượng tổng: %1$d%%</string>
+    <string name="vol_fm">Nhạc FM (YM2203): %1$d%%</string>
+    <string name="vol_ssg">Tổng hợp SSG: %1$d%%</string>
+    <string name="vol_pcm">Giọng nói &amp; hiệu ứng PCM: %1$d%%</string>
+    <string name="vol_custom_bgm">Âm lượng BGM tùy chỉnh: %1$d%%</string>
+    <string name="custom_bgm_header">BGM tùy chỉnh (MP3 / OGG / FLAC / WAV)</string>
+    <string name="custom_bgm_none">Chưa chọn tệp âm thanh</string>
+    <string name="custom_bgm_loaded">Đã tải: %1$s</string>
+    <string name="custom_bgm_choose">Chọn bài</string>
+    <string name="custom_bgm_clear">Xóa</string>
+    <string name="custom_bgm_mode">Chế độ BGM tùy chỉnh</string>
+    <string name="custom_bgm_off">Tắt (nhạc arcade gốc)</string>
+    <string name="custom_bgm_main">Chỉ nhạc chính (giữ nhạc boss &amp; jingle)</string>
+    <string name="custom_bgm_all">Tất cả BGM (giữ hiệu ứng &amp; giọng nói)</string>
+    <string name="custom_bgm_saved">Đã tải BGM tùy chỉnh: %1$s</string>
+    <string name="custom_bgm_removed">Đã xóa BGM tùy chỉnh</string>
+    <string name="custom_bgm_error">Không thể tải tệp âm thanh: %1$s</string>
 </resources>

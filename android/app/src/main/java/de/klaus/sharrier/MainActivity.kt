@@ -36,14 +36,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pauseMenuPage: PauseMenuPage
 
     private val audioEngine = AudioEngine()
+    private val customBgmPlayer by lazy { CustomBgmPlayer(this) }
     private val romFile: File get() = File(filesDir, "sharrier.zip")
     private val saveDir: File get() = File(filesDir, "savestates").apply { mkdirs() }
     private var topCutoutPx: Int = 0
     private var isMenuPaused: Boolean = false
+    private var lastBgmState: Int = 0
 
     private val romPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             importAndStartRom(uri)
+        }
+    }
+
+    private val bgmPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            importCustomBgm(uri)
         }
     }
 
@@ -61,7 +69,16 @@ class MainActivity : AppCompatActivity() {
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
-        glView = GameGlView(this, settings) { overlay.sampleInput() }
+        glView = GameGlView(
+            context = this,
+            settings = settings,
+            inputProvider = { overlay.sampleInput() },
+            onBgmStateChanged = { state ->
+                lastBgmState = state
+                val active = !isMenuPaused && !pauseMenuPage.isOpen && romPrompt.visibility != View.VISIBLE
+                customBgmPlayer.updateForGameState(state, settings.customBgmMode, active)
+            }
+        )
         bezelView = BezelView(this)
         overlay = FlightstickOverlayView(this, settings) { openPauseMenu() }
 
@@ -93,6 +110,9 @@ class MainActivity : AppCompatActivity() {
                 resumeGameFromMenu()
             },
             onResetRequested = {
+                lastBgmState = 0
+                customBgmPlayer.stopAndReset()
+                glView.resetBgmPoll()
                 NativeBridge.nativeReset()
                 overlay.resetPilotPosition()
                 Toast.makeText(this, R.string.reset_done, Toast.LENGTH_SHORT).show()
@@ -102,6 +122,22 @@ class MainActivity : AppCompatActivity() {
             },
             onOpacityChanged = {
                 overlay.invalidate()
+            },
+            hasCustomBgm = { customBgmPlayer.hasTrack() },
+            onPickCustomBgmRequested = {
+                bgmPicker.launch(arrayOf("audio/*"))
+            },
+            onClearCustomBgmRequested = {
+                customBgmPlayer.clearTrack()
+                settings.customBgmName = ""
+                settings.customBgmMode = CustomBgmMode.OFF
+                pushAudioConfig()
+                glView.resetBgmPoll()
+                pauseMenuPage.refreshCustomBgmUi()
+                Toast.makeText(this, R.string.custom_bgm_removed, Toast.LENGTH_SHORT).show()
+            },
+            onAudioChanged = {
+                pushAudioConfig()
             }
         )
         root.addView(pauseMenuPage.rootView, FrameLayout.LayoutParams(
@@ -157,6 +193,7 @@ class MainActivity : AppCompatActivity() {
         isMenuPaused = true
         glView.emuActive = false
         audioEngine.stop()
+        customBgmPlayer.pauseForUi()
         pauseMenuPage.open()
     }
 
@@ -164,11 +201,41 @@ class MainActivity : AppCompatActivity() {
         overlay.releaseAll()
         isMenuPaused = false
         if (romPrompt.visibility != View.VISIBLE) {
+            pushAudioConfig()
+            glView.resetBgmPoll()
             glView.emuActive = true
             audioEngine.start()
+            customBgmPlayer.updateForGameState(lastBgmState, settings.customBgmMode, true)
         }
         applyRefreshRate()
         hideSystemBars()
+    }
+
+    private fun pushAudioConfig() {
+        val effectiveMode = if (customBgmPlayer.hasTrack()) settings.customBgmMode else CustomBgmMode.OFF
+        NativeBridge.nativeSetAudioConfig(
+            settings.volMaster,
+            settings.volFm,
+            settings.volSsg,
+            settings.volPcm,
+            effectiveMode.id
+        )
+        customBgmPlayer.setVolume(settings.volMaster * settings.volCustomBgm)
+    }
+
+    private fun importCustomBgm(uri: Uri) {
+        customBgmPlayer.importFromUri(this, uri).onSuccess { displayName ->
+            settings.customBgmName = displayName
+            if (settings.customBgmMode == CustomBgmMode.OFF) {
+                settings.customBgmMode = CustomBgmMode.MAIN_THEME
+            }
+            pushAudioConfig()
+            glView.resetBgmPoll()
+            pauseMenuPage.refreshCustomBgmUi()
+            Toast.makeText(this, getString(R.string.custom_bgm_saved, displayName), Toast.LENGTH_SHORT).show()
+        }.onFailure { err ->
+            Toast.makeText(this, getString(R.string.custom_bgm_error, err.message.orEmpty()), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun applyOrientation() {
@@ -305,9 +372,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun startGame() {
         isMenuPaused = false
+        lastBgmState = 0
         romPrompt.visibility = View.GONE
         overlay.visibility = View.VISIBLE
         refreshLayout()
+        pushAudioConfig()
+        glView.resetBgmPoll()
         glView.emuActive = true
         audioEngine.start()
         applyRefreshRate()
@@ -327,19 +397,23 @@ class MainActivity : AppCompatActivity() {
         glView.onResume()
         applyRefreshRate()
         if (!isMenuPaused && !pauseMenuPage.isOpen && romPrompt.visibility != View.VISIBLE) {
+            pushAudioConfig()
             glView.emuActive = true
             audioEngine.start()
+            customBgmPlayer.updateForGameState(lastBgmState, settings.customBgmMode, true)
         }
         hideSystemBars()
     }
 
     override fun onPause() {
+        customBgmPlayer.pauseForUi()
         audioEngine.stop()
         glView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        customBgmPlayer.release()
         audioEngine.stop()
         NativeBridge.nativeShutdown()
         super.onDestroy()

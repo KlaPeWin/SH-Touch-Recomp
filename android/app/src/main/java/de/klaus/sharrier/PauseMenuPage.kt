@@ -33,7 +33,11 @@ class PauseMenuPage(
     private val onResumeRequested: (applied: Boolean) -> Unit,
     private val onResetRequested: () -> Unit,
     private val onSwitchRomRequested: () -> Unit,
-    private val onOpacityChanged: () -> Unit
+    private val onOpacityChanged: () -> Unit,
+    private val hasCustomBgm: () -> Boolean = { false },
+    private val onPickCustomBgmRequested: () -> Unit = {},
+    private val onClearCustomBgmRequested: () -> Unit = {},
+    private val onAudioChanged: () -> Unit = {}
 ) {
     val rootView: View = LayoutInflater.from(context).inflate(R.layout.pause_menu_page, null)
     private val cardsContainer: LinearLayout = rootView.findViewById(R.id.menu_cards_container)
@@ -41,6 +45,10 @@ class PauseMenuPage(
     private val scrollView: ScrollView = rootView.findViewById(R.id.menu_scroll)
 
     private var applyAction: (() -> Unit)? = null
+    private var bgmStatusText: TextView? = null
+    private var bgmClearButton: Button? = null
+    private var bgmModeGroup: RadioGroup? = null
+    private var bgmModeButtons: Map<CustomBgmMode, Int> = emptyMap()
 
     val isOpen: Boolean get() = rootView.visibility == View.VISIBLE
 
@@ -75,8 +83,28 @@ class PauseMenuPage(
             applyAction?.invoke()
         }
         applyAction = null
+        bgmStatusText = null
+        bgmClearButton = null
+        bgmModeGroup = null
+        bgmModeButtons = emptyMap()
         rootView.visibility = View.GONE
         onResumeRequested(applyChanges)
+    }
+
+    fun refreshCustomBgmUi() {
+        val hasTrack = hasCustomBgm()
+        val name = settings.customBgmName
+        bgmStatusText?.text = if (hasTrack && name.isNotEmpty()) {
+            context.getString(R.string.custom_bgm_loaded, name)
+        } else {
+            context.getString(R.string.custom_bgm_none)
+        }
+        bgmClearButton?.isEnabled = hasTrack
+        bgmClearButton?.alpha = if (hasTrack) 1.0f else 0.45f
+        val targetId = bgmModeButtons[settings.customBgmMode]
+        if (targetId != null) {
+            bgmModeGroup?.check(targetId)
+        }
     }
 
     private fun slotFile(slot: Int): File = File(saveDir, "slot_$slot.shss")
@@ -309,7 +337,121 @@ class PauseMenuPage(
         val swInteger = addSwitch(displayCard, context.getString(R.string.integer_scale), settings.integerScaling, dp)
         val swNearest = addSwitch(displayCard, context.getString(R.string.nearest), settings.nearestFilter, dp)
 
-        // === Card 3: Controls & Firing ===
+        // === Card 3: Audio Mixer & Custom BGM ===
+        val audioCard = createCard(context.getString(R.string.audio_mixer), dp)
+
+        fun addGainSlider(labelRes: Int, initial: Float, maxPct: Int, onUpdate: (Float) -> Unit) {
+            val initPct = (initial * 100f).toInt().coerceIn(0, maxPct)
+            val lbl = TextView(context).apply {
+                text = context.getString(labelRes, initPct)
+                textSize = 13.5f
+                setTextColor(Color.rgb(218, 228, 245))
+                setPadding(0, (6 * dp).toInt(), 0, (1 * dp).toInt())
+            }
+            val bar = SeekBar(context).apply {
+                max = maxPct
+                progress = initPct
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) {
+                        lbl.text = context.getString(labelRes, p)
+                        onUpdate(p / 100f)
+                        onAudioChanged()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            audioCard.addView(lbl)
+            audioCard.addView(bar)
+        }
+
+        addGainSlider(R.string.vol_master, settings.volMaster, 100) { settings.volMaster = it }
+        addGainSlider(R.string.vol_fm, settings.volFm, 150) { settings.volFm = it }
+        addGainSlider(R.string.vol_ssg, settings.volSsg, 150) { settings.volSsg = it }
+        addGainSlider(R.string.vol_pcm, settings.volPcm, 150) { settings.volPcm = it }
+        addGainSlider(R.string.vol_custom_bgm, settings.volCustomBgm, 100) { settings.volCustomBgm = it }
+
+        addSubHeader(audioCard, context.getString(R.string.custom_bgm_header), dp)
+        val hasTrack = hasCustomBgm()
+        val trackStatus = TextView(context).apply {
+            text = if (hasTrack && settings.customBgmName.isNotEmpty()) {
+                context.getString(R.string.custom_bgm_loaded, settings.customBgmName)
+            } else {
+                context.getString(R.string.custom_bgm_none)
+            }
+            textSize = 13f
+            setTextColor(Color.rgb(176, 198, 228))
+            setPadding(0, (2 * dp).toInt(), 0, (6 * dp).toInt())
+        }
+        bgmStatusText = trackStatus
+        audioCard.addView(trackStatus)
+
+        val bgmBtnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (6 * dp).toInt())
+        }
+        val btnPickBgm = Button(context).apply {
+            text = context.getString(R.string.custom_bgm_choose)
+            textSize = 12.5f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(42, 118, 198))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = (6 * dp).toInt()
+            }
+            setOnClickListener { onPickCustomBgmRequested() }
+        }
+        val btnClearBgm = Button(context).apply {
+            text = context.getString(R.string.custom_bgm_clear)
+            textSize = 12.5f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(156, 62, 62))
+            isEnabled = hasTrack
+            alpha = if (hasTrack) 1.0f else 0.45f
+            setOnClickListener { onClearCustomBgmRequested() }
+        }
+        bgmClearButton = btnClearBgm
+        bgmBtnRow.addView(btnPickBgm)
+        bgmBtnRow.addView(btnClearBgm)
+        audioCard.addView(bgmBtnRow)
+
+        addSubHeader(audioCard, context.getString(R.string.custom_bgm_mode), dp)
+        val bgmGroup = RadioGroup(context).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        val bgmTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.rgb(48, 172, 255), Color.rgb(140, 156, 185))
+        )
+        val bgmOptions = listOf(
+            CustomBgmMode.OFF to context.getString(R.string.custom_bgm_off),
+            CustomBgmMode.MAIN_THEME to context.getString(R.string.custom_bgm_main),
+            CustomBgmMode.ALL_BGM to context.getString(R.string.custom_bgm_all)
+        )
+        val bgmIdMap = mutableMapOf<CustomBgmMode, Int>()
+        val bgmValMap = mutableMapOf<Int, CustomBgmMode>()
+        for ((mode, label) in bgmOptions) {
+            val btn = RadioButton(context).apply {
+                id = View.generateViewId()
+                text = label
+                textSize = 14f
+                setTextColor(Color.rgb(232, 238, 248))
+                buttonTintList = bgmTint
+                minHeight = (40 * dp).toInt()
+                setPadding((4 * dp).toInt(), (4 * dp).toInt(), 0, (4 * dp).toInt())
+            }
+            bgmGroup.addView(btn)
+            bgmIdMap[mode] = btn.id
+            bgmValMap[btn.id] = mode
+        }
+        bgmGroup.check(bgmIdMap.getValue(settings.customBgmMode))
+        bgmModeGroup = bgmGroup
+        bgmModeButtons = bgmIdMap
+        audioCard.addView(bgmGroup)
+
+        // === Card 4: Controls & Firing ===
         val ctrlCard = createCard(context.getString(R.string.controls), dp)
 
         val sensLabel = TextView(context).apply {
@@ -404,6 +546,7 @@ class PauseMenuPage(
             settings.orientationMode = selectedOrient()
             settings.integerScaling = swInteger.isChecked
             settings.nearestFilter = swNearest.isChecked
+            settings.customBgmMode = bgmValMap[bgmGroup.checkedRadioButtonId] ?: settings.customBgmMode
             settings.fireMode = selectedFire()
             settings.controlMode = selectedCtrl()
             settings.invertY = swInvertY.isChecked

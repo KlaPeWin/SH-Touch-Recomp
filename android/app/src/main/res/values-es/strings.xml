@@ -68,4 +68,22 @@
     <string name="fps_120">120 FPS (fluido)</string>
     <string name="fps_90">90 FPS (fluido)</string>
     <string name="fps_60">60 FPS (original)</string>
+    <string name="audio_mixer">Mezclador de audio y BGM propia</string>
+    <string name="vol_master">Volumen general: %1$d%%</string>
+    <string name="vol_fm">Música FM (YM2203): %1$d%%</string>
+    <string name="vol_ssg">Sintetizador SSG: %1$d%%</string>
+    <string name="vol_pcm">Voces y efectos PCM: %1$d%%</string>
+    <string name="vol_custom_bgm">Volumen BGM propia: %1$d%%</string>
+    <string name="custom_bgm_header">BGM propia (MP3 / OGG / FLAC / WAV)</string>
+    <string name="custom_bgm_none">Ningún archivo de audio seleccionado</string>
+    <string name="custom_bgm_loaded">Cargado: %1$s</string>
+    <string name="custom_bgm_choose">Elegir pista</string>
+    <string name="custom_bgm_clear">Quitar</string>
+    <string name="custom_bgm_mode">Modo de BGM propia</string>
+    <string name="custom_bgm_off">Desactivado (música arcade original)</string>
+    <string name="custom_bgm_main">Solo tema principal (jefe y jingles originales)</string>
+    <string name="custom_bgm_all">Toda la BGM (mantiene efectos y voces)</string>
+    <string name="custom_bgm_saved">BGM propia cargada: %1$s</string>
+    <string name="custom_bgm_removed">BGM propia eliminada</string>
+    <string name="custom_bgm_error">No se pudo cargar el audio: %1$s</string>
 </resources>

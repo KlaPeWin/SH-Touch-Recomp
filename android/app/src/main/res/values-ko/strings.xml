@@ -68,4 +68,22 @@
     <string name="fps_120">120 FPS (부드럽게)</string>
     <string name="fps_90">90 FPS (부드럽게)</string>
     <string name="fps_60">60 FPS (원본)</string>
+    <string name="audio_mixer">오디오 믹서 및 사용자 BGM</string>
+    <string name="vol_master">전체 볼륨: %1$d%%</string>
+    <string name="vol_fm">FM 음악 (YM2203): %1$d%%</string>
+    <string name="vol_ssg">SSG 신스: %1$d%%</string>
+    <string name="vol_pcm">PCM 음성 및 효과음: %1$d%%</string>
+    <string name="vol_custom_bgm">사용자 BGM 볼륨: %1$d%%</string>
+    <string name="custom_bgm_header">사용자 BGM (MP3 / OGG / FLAC / WAV)</string>
+    <string name="custom_bgm_none">선택된 오디오 파일 없음</string>
+    <string name="custom_bgm_loaded">불러옴: %1$s</string>
+    <string name="custom_bgm_choose">트랙 선택</string>
+    <string name="custom_bgm_clear">삭제</string>
+    <string name="custom_bgm_mode">사용자 BGM 모드</string>
+    <string name="custom_bgm_off">끄기 (원본 아케이드 음악)</string>
+    <string name="custom_bgm_main">메인 테마만 교체 (보스/징글 원본 유지)</string>
+    <string name="custom_bgm_all">모든 BGM 교체 (효과음/음성 유지)</string>
+    <string name="custom_bgm_saved">사용자 BGM 로드됨: %1$s</string>
+    <string name="custom_bgm_removed">사용자 BGM 삭제됨</string>
+    <string name="custom_bgm_error">오디오 파일을 불러올 수 없음: %1$s</string>
 </resources>

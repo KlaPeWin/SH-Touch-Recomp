@@ -68,4 +68,22 @@
     <string name="fps_120">120 FPS（流畅）</string>
     <string name="fps_90">90 FPS（流畅）</string>
     <string name="fps_60">60 FPS（原版）</string>
+    <string name="audio_mixer">混音器与自定义BGM</string>
+    <string name="vol_master">总音量：%1$d%%</string>
+    <string name="vol_fm">FM 音乐（YM2203）：%1$d%%</string>
+    <string name="vol_ssg">SSG 合成器：%1$d%%</string>
+    <string name="vol_pcm">PCM 语音与音效：%1$d%%</string>
+    <string name="vol_custom_bgm">自定义 BGM 音量：%1$d%%</string>
+    <string name="custom_bgm_header">自定义 BGM（MP3 / OGG / FLAC / WAV）</string>
+    <string name="custom_bgm_none">未选择音频文件</string>
+    <string name="custom_bgm_loaded">已加载：%1$s</string>
+    <string name="custom_bgm_choose">选择曲目</string>
+    <string name="custom_bgm_clear">移除</string>
+    <string name="custom_bgm_mode">自定义 BGM 模式</string>
+    <string name="custom_bgm_off">关闭（原版街机音乐）</string>
+    <string name="custom_bgm_main">仅主旋律（保留 Boss 与过场音乐）</string>
+    <string name="custom_bgm_all">全部 BGM（保留音效与语音）</string>
+    <string name="custom_bgm_saved">已加载自定义 BGM：%1$s</string>
+    <string name="custom_bgm_removed">已移除自定义 BGM</string>
+    <string name="custom_bgm_error">无法加载音频文件：%1$s</string>
 </resources>

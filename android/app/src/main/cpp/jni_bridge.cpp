@@ -106,6 +106,8 @@ struct NativeState {
     int render_scale = 1;
     std::atomic<bool> fb_dirty{false};
     AudioRing audio;
+    sh::hw::AudioMixConfig audio_cfg{};
+    std::atomic<uint32_t> bgm_packed{0}; // (seq << 8) | static_cast<uint8_t>(BgmState)
     bool initialized = false;
 
     GlConfig cfg{};
@@ -126,6 +128,16 @@ struct NativeState {
     GLint loc_glow_tex = -1;
     GLint loc_glow_inner = -1;
 };
+
+static void sync_bgm_packed_locked(NativeState& st) {
+    if (!st.machine) {
+        st.bgm_packed.store(0u, std::memory_order_release);
+        return;
+    }
+    const uint32_t seq = st.machine->bgm_state_seq() & 0x00FFFFFFu;
+    const uint32_t state = static_cast<uint32_t>(st.machine->bgm_state()) & 0xFFu;
+    st.bgm_packed.store((seq << 8) | state, std::memory_order_release);
+}
 
 static void copy_machine_fb_locked(NativeState& st) {
     if (!st.machine) return;
@@ -512,6 +524,8 @@ Java_de_klaus_sharrier_NativeBridge_nativeInit(JNIEnv* env, jobject, jbyteArray 
         g_state.initialized = false;
         return env->NewStringUTF("INIT");
     }
+    g_state.machine->set_audio_config(g_state.audio_cfg);
+    sync_bgm_packed_locked(g_state);
     g_state.audio.clear();
     {
         std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
@@ -569,10 +583,36 @@ Java_de_klaus_sharrier_NativeBridge_nativeStepFrame(JNIEnv*, jobject,
 
     const bool do_render = (render_video == JNI_TRUE);
     g_state.machine->step_frame(do_render);
+    sync_bgm_packed_locked(g_state);
     g_state.audio.push(g_state.machine->audio_buffer(), g_state.machine->audio_frame_count());
     if (do_render) {
         copy_machine_fb_locked(g_state);
     }
+}
+
+JNIEXPORT void JNICALL
+Java_de_klaus_sharrier_NativeBridge_nativeSetAudioConfig(JNIEnv*, jobject,
+                                                         jfloat master, jfloat fm,
+                                                         jfloat ssg, jfloat pcm,
+                                                         jint custom_bgm_mode) {
+    std::lock_guard<std::mutex> lock(g_state.emu_mutex);
+    sh::hw::AudioMixConfig cfg;
+    cfg.master_gain = static_cast<float>(master);
+    cfg.fm_gain = static_cast<float>(fm);
+    cfg.ssg_gain = static_cast<float>(ssg);
+    cfg.pcm_gain = static_cast<float>(pcm);
+    const int m = std::clamp(static_cast<int>(custom_bgm_mode), 0, 2);
+    cfg.custom_bgm_mode = static_cast<sh::hw::CustomBgmMode>(m);
+    g_state.audio_cfg = cfg;
+    if (g_state.initialized && g_state.machine) {
+        g_state.machine->set_audio_config(cfg);
+        sync_bgm_packed_locked(g_state);
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_de_klaus_sharrier_NativeBridge_nativePollBgmState(JNIEnv*, jobject) {
+    return static_cast<jint>(g_state.bgm_packed.load(std::memory_order_acquire));
 }
 
 JNIEXPORT jint JNICALL
@@ -590,6 +630,8 @@ Java_de_klaus_sharrier_NativeBridge_nativeReset(JNIEnv*, jobject) {
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
     if (g_state.machine) {
         g_state.machine->reset();
+        g_state.machine->set_audio_config(g_state.audio_cfg);
+        sync_bgm_packed_locked(g_state);
         g_state.audio.clear();
     }
 }
@@ -617,6 +659,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeLoadState(JNIEnv* env, jobject, jbyteA
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
     if (!g_state.initialized || !g_state.machine) return JNI_FALSE;
     if (!g_state.machine->load_state(buf)) return JNI_FALSE;
+    sync_bgm_packed_locked(g_state);
     g_state.audio.clear();
     copy_machine_fb_locked(g_state);
     return JNI_TRUE;

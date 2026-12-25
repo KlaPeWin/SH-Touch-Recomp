@@ -9,7 +9,8 @@ import kotlin.math.roundToInt
 class GameGlView(
     context: Context,
     private val settings: SettingsStore,
-    private val inputProvider: () -> Triple<Int, Int, Int>
+    private val inputProvider: () -> Triple<Int, Int, Int>,
+    private val onBgmStateChanged: (Int) -> Unit = {}
 ) : GLSurfaceView(context), GLSurfaceView.Renderer {
 
     @Volatile
@@ -26,6 +27,9 @@ class GameGlView(
 
     @Volatile
     private var lastVideoKey: String = ""
+
+    @Volatile
+    private var lastBgmPacked: Int = -1
 
     private var lastNs: Long = 0L
     private var accNs: Long = 0L
@@ -46,6 +50,10 @@ class GameGlView(
     fun updateVideoSettings() {
         lastVideoKey = ""
         pushGlConfig()
+    }
+
+    fun resetBgmPoll() {
+        lastBgmPacked = -1
     }
 
     private fun pushVideoConfigIfNeeded() {
@@ -135,6 +143,13 @@ class GameGlView(
             if (useInterp) {
                 val alpha = (accNs.toFloat() / frameNs.toFloat()).coerceIn(0f, 1f)
                 NativeBridge.nativeRenderInterpolated(alpha)
+            }
+
+            val bgmPacked = NativeBridge.nativePollBgmState()
+            if (bgmPacked != lastBgmPacked) {
+                lastBgmPacked = bgmPacked
+                val bgmState = bgmPacked and 0xFF
+                post { onBgmStateChanged(bgmState) }
             }
         }
 

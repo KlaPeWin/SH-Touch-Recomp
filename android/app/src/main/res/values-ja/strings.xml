@@ -68,4 +68,22 @@
     <string name="fps_120">120 FPS（なめらか）</string>
     <string name="fps_90">90 FPS（なめらか）</string>
     <string name="fps_60">60 FPS（オリジナル）</string>
+    <string name="audio_mixer">オーディオミキサー＆カスタムBGM</string>
+    <string name="vol_master">マスター音量: %1$d%%</string>
+    <string name="vol_fm">FM音楽 (YM2203): %1$d%%</string>
+    <string name="vol_ssg">SSGシンセ: %1$d%%</string>
+    <string name="vol_pcm">PCMボイス＆効果音: %1$d%%</string>
+    <string name="vol_custom_bgm">カスタムBGM音量: %1$d%%</string>
+    <string name="custom_bgm_header">カスタムBGM (MP3 / OGG / FLAC / WAV)</string>
+    <string name="custom_bgm_none">音声ファイル未選択</string>
+    <string name="custom_bgm_loaded">読込済: %1$s</string>
+    <string name="custom_bgm_choose">曲を選ぶ</string>
+    <string name="custom_bgm_clear">削除</string>
+    <string name="custom_bgm_mode">カスタムBGMモード</string>
+    <string name="custom_bgm_off">オフ（元のアーケード音楽）</string>
+    <string name="custom_bgm_main">メインテーマのみ（ボス＆ジングルは原曲）</string>
+    <string name="custom_bgm_all">全BGM（効果音＆ボイスは維持）</string>
+    <string name="custom_bgm_saved">カスタムBGMを読み込みました: %1$s</string>
+    <string name="custom_bgm_removed">カスタムBGMを削除しました</string>
+    <string name="custom_bgm_error">音声ファイルを読み込めません: %1$s</string>
 </resources>
