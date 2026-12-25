@@ -19,7 +19,7 @@ public:
     void write(uint16_t offset, uint8_t val);
 
     // Generate stereo sample at target output rate (native clock 4 MHz / 64 = 62500 Hz)
-    void mix_sample(int32_t& out_l, int32_t& out_r, uint32_t out_rate);
+    void mix_sample(int32_t& out_l, int32_t& out_r, uint32_t out_rate, float pcm_gain = 1.0f);
 
     uint64_t active_voice_ticks() const { return active_voice_ticks_; }
 

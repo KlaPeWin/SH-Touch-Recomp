@@ -462,6 +462,109 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
                       << diff_prev << " diff_curr=" << diff_curr << "), alpha=1.0 exact\n";
         }
     }
+
+    // Audio Mixer & Custom BGM Interception Test
+    {
+        std::cout << "=== Audio Mixer & Custom BGM Interception Test ===\n";
+        using sh::hw::BgmState;
+        using sh::hw::CustomBgmMode;
+        using sh::hw::Machine;
+
+        // 1. Verify exact ROM-derived command classification
+        for (uint8_t c : {uint8_t(0xAD), uint8_t(0xAE), uint8_t(0xAF), uint8_t(0xB0), uint8_t(0xB1)}) {
+            expect(Machine::is_main_theme_cmd(c), "audio_bgm: main theme cmd not recognized");
+            expect(Machine::is_bgm_cmd(c), "audio_bgm: main theme cmd missing from is_bgm_cmd");
+            expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: main theme cmd misclassified as stop");
+        }
+        for (uint8_t c : {uint8_t(0xA3), uint8_t(0xA4), uint8_t(0xA5), uint8_t(0xA6),
+                          uint8_t(0xAA), uint8_t(0xAB), uint8_t(0xB2), uint8_t(0xB7),
+                          uint8_t(0xB8), uint8_t(0xB9)}) {
+            expect(!Machine::is_main_theme_cmd(c), "audio_bgm: other BGM misclassified as main theme");
+            expect(Machine::is_bgm_cmd(c), "audio_bgm: other BGM cmd missing from is_bgm_cmd");
+            expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: other BGM misclassified as stop");
+        }
+        for (uint8_t c : {uint8_t(0x00), uint8_t(0x01), uint8_t(0x7F), uint8_t(0xFF)}) {
+            expect(Machine::is_bgm_stop_cmd(c), "audio_bgm: stop cmd not recognized");
+            expect(!Machine::is_bgm_cmd(c), "audio_bgm: stop cmd misclassified as BGM");
+        }
+        for (uint8_t c : {uint8_t(0x87), uint8_t(0x89), uint8_t(0xA0), uint8_t(0xA7), uint8_t(0xB5), uint8_t(0xE7)}) {
+            expect(!Machine::is_bgm_cmd(c), "audio_bgm: SFX/voice misclassified as BGM");
+            expect(!Machine::is_bgm_stop_cmd(c), "audio_bgm: SFX/voice misclassified as stop");
+        }
+
+        // 2. Verify BGM interception preserves SFX & voices
+        Machine m;
+        expect(m.load_rom(roms), "audio_bgm: load_rom failed");
+        auto& cmd_cb = m.memory_mut().on_sound_cmd;
+        expect(static_cast<bool>(cmd_cb), "audio_bgm: on_sound_cmd callback missing");
+
+        sh::hw::AudioMixConfig acfg;
+        acfg.custom_bgm_mode = CustomBgmMode::MainTheme;
+        m.set_audio_config(acfg);
+
+        cmd_cb(0xADu);
+        expect(m.bgm_state() == BgmState::MainTheme, "audio_bgm: 0xAD did not enter MainTheme");
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: MainTheme mode did not mute 0xAD");
+        cmd_cb(0x87u); // Voice 1
+        expect(m.bgm_state() == BgmState::MainTheme, "audio_bgm: voice 0x87 altered BgmState");
+        expect(m.last_z80_latch() == 0x87u, "audio_bgm: voice 0x87 was unexpectedly muted");
+        cmd_cb(0xAAu); // Boss / Music 1
+        expect(m.bgm_state() == BgmState::OtherBgm, "audio_bgm: 0xAA did not enter OtherBgm");
+        expect(m.last_z80_latch() == 0xAAu, "audio_bgm: MainTheme mode unexpectedly muted boss 0xAA");
+        cmd_cb(0x00u);
+        expect(m.bgm_state() == BgmState::Stopped, "audio_bgm: 0x00 did not stop BGM state");
+
+        acfg.custom_bgm_mode = CustomBgmMode::AllBgm;
+        m.set_audio_config(acfg);
+        cmd_cb(0xAAu);
+        expect(m.bgm_state() == BgmState::OtherBgm, "audio_bgm: AllBgm 0xAA state mismatch");
+        expect(m.last_z80_latch() == 0x00u, "audio_bgm: AllBgm mode did not mute 0xAA");
+        cmd_cb(0xB5u); // Shot SFX
+        expect(m.last_z80_latch() == 0xB5u, "audio_bgm: AllBgm mode muted shot SFX 0xB5");
+
+        // Live toggle off -> resumes last BGM command
+        acfg.custom_bgm_mode = CustomBgmMode::Off;
+        m.set_audio_config(acfg);
+        expect(m.last_z80_latch() == 0xAAu, "audio_bgm: disabling custom BGM did not resend last BGM cmd");
+
+        // 3. Verify master=0 produces pure silence & SegaPcm gain scaling
+        acfg.master_gain = 0.0f;
+        m.set_audio_config(acfg);
+        m.step_frame(false);
+        bool all_zero = true;
+        const int16_t* ab = m.audio_buffer();
+        for (size_t i = 0; i < m.audio_frame_count() * 2; ++i) {
+            if (ab[i] != 0) { all_zero = false; break; }
+        }
+        expect(all_zero, "audio_bgm: master_gain=0.0 did not produce pure silence");
+
+        // Direct SegaPcm gain scaling test (deterministic constant ROM)
+        std::vector<uint8_t> pcm_rom(256, 0xC0u); // sample = +64
+        sh::audio::SegaPcm p1, p2, p0;
+        for (auto* p : {&p0, &p1, &p2}) {
+            p->set_rom(pcm_rom);
+            p->reset();
+            p->write(0x42u, 0x40u); // voice 0 lvol
+            p->write(0x43u, 0x40u); // voice 0 rvol
+            p->write(0x46u, 0x7Fu); // end page far ahead
+            p->write(0x47u, 0x10u); // freq
+            p->write(0xC4u, 0x00u);
+            p->write(0xC5u, 0x00u);
+            p->write(0xC6u, 0x00u); // enable voice 0
+        }
+        int32_t l0 = 0, r0 = 0, l1 = 0, r1 = 0, l2 = 0, r2 = 0;
+        p0.mix_sample(l0, r0, 44100u, 0.0f);
+        p1.mix_sample(l1, r1, 44100u, 0.5f);
+        p2.mix_sample(l2, r2, 44100u, 1.0f);
+        expect(l0 == 0 && r0 == 0, "audio_bgm: SegaPcm gain=0.0 was not silent");
+        expect(l2 > 0 && r2 > 0, "audio_bgm: SegaPcm gain=1.0 produced zero");
+        expect(std::abs(l1 * 2 - l2) <= 2 && std::abs(r1 * 2 - r2) <= 2,
+               "audio_bgm: SegaPcm gain=0.5 did not scale linearly");
+
+        if (g_fail == 0) {
+            std::cout << "[PASS] audio_mixer_and_bgm: commands, interception, master mute & PCM gain exact\n";
+        }
+    }
 #endif
     return g_fail;
 }

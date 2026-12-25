@@ -18,6 +18,26 @@
 
 namespace sh::hw {
 
+enum class CustomBgmMode : uint8_t {
+    Off = 0,
+    MainTheme = 1,
+    AllBgm = 2
+};
+
+enum class BgmState : uint8_t {
+    Stopped = 0,
+    MainTheme = 1,
+    OtherBgm = 2
+};
+
+struct AudioMixConfig {
+    float master_gain = 1.0f; // 0.0 .. 1.5
+    float fm_gain     = 1.0f; // 0.0 .. 1.5
+    float ssg_gain    = 1.0f; // 0.0 .. 1.5
+    float pcm_gain    = 1.0f; // 0.0 .. 1.5
+    CustomBgmMode custom_bgm_mode = CustomBgmMode::Off;
+};
+
 struct MachineStats {
     uint64_t frames = 0;
     uint32_t main_pc = 0;
@@ -56,6 +76,17 @@ public:
     bool widescreen_culling_fix() const { return widescreen_culling_fix_; }
     const video::VideoConfig& video_config() const { return video_.config(); }
     void render_interpolated(float alpha);
+
+    // Runtime audio mixer & custom BGM interception (not stored in SHSS v1 savestates)
+    static bool is_main_theme_cmd(uint8_t cmd);
+    static bool is_bgm_cmd(uint8_t cmd);
+    static bool is_bgm_stop_cmd(uint8_t cmd);
+
+    void set_audio_config(const AudioMixConfig& cfg);
+    const AudioMixConfig& audio_config() const { return audio_cfg_; }
+    BgmState bgm_state() const { return bgm_state_; }
+    uint32_t bgm_state_seq() const { return bgm_seq_; }
+    uint8_t last_z80_latch() const { return sound_bus_.latch; }
 
     int framebuffer_width() const { return video_.width(); }
     int framebuffer_height() const { return video_.height(); }
@@ -105,6 +136,13 @@ private:
 
     void sync_widescreen_margin();
     void capture_snapshot();
+    bool should_mute_bgm_state(BgmState st) const;
+    void update_bgm_state(BgmState next);
+
+    AudioMixConfig audio_cfg_{};
+    BgmState bgm_state_ = BgmState::Stopped;
+    uint8_t last_bgm_cmd_ = 0;
+    uint32_t bgm_seq_ = 0;
 
     std::vector<int16_t> audio_buf_;
     size_t audio_frames_generated_ = 0;

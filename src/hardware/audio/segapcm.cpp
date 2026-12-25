@@ -103,7 +103,7 @@ void SegaPcm::step_chip(int32_t& out_l, int32_t& out_r) {
     out_r = sum_r;
 }
 
-void SegaPcm::mix_sample(int32_t& out_l, int32_t& out_r, uint32_t out_rate) {
+void SegaPcm::mix_sample(int32_t& out_l, int32_t& out_r, uint32_t out_rate, float pcm_gain) {
     // segapcm_device<8>::CLOCK_DIVIDER = 8 * 8 = 64 -> 4 MHz / 64 = 62500 Hz
     constexpr uint32_t kChipRate = 62500u;
     phase_acc_ += kChipRate;
@@ -130,8 +130,11 @@ void SegaPcm::mix_sample(int32_t& out_l, int32_t& out_r, uint32_t out_rate) {
     }
 
     // Mix ratio matches segahang.cpp (PCM 0.40 vs YM2203 FM 0.15) with headroom
-    out_l += (sample_l * 9) / 10;
-    out_r += (sample_r * 9) / 10;
+    const int32_t pcm_q = static_cast<int32_t>(std::clamp(pcm_gain, 0.0f, 2.0f) * 256.0f + 0.5f);
+    if (pcm_q > 0) {
+        out_l += static_cast<int32_t>((static_cast<int64_t>(sample_l) * 9 * pcm_q) / 2560);
+        out_r += static_cast<int32_t>((static_cast<int64_t>(sample_r) * 9 * pcm_q) / 2560);
+    }
 }
 
 void SegaPcm::save_state(std::vector<uint8_t>& out) const {

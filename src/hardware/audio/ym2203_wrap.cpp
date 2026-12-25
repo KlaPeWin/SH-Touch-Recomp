@@ -73,7 +73,9 @@ struct Ym2203Wrap::Impl final : public ymfm::ymfm_interface {
         }
     }
 
-    int32_t generate_sample(uint32_t out_rate) {
+    int32_t generate_sample(uint32_t out_rate, float fm_gain, float ssg_gain) {
+        const int32_t fm_q  = static_cast<int32_t>(std::clamp(fm_gain,  0.0f, 2.0f) * 256.0f + 0.5f);
+        const int32_t ssg_q = static_cast<int32_t>(std::clamp(ssg_gain, 0.0f, 2.0f) * 256.0f + 0.5f);
         const uint32_t native_rate = chip.sample_rate(kClock);
         sample_acc += native_rate;
         int64_t acc = 0;
@@ -86,7 +88,9 @@ struct Ym2203Wrap::Impl final : public ymfm::ymfm_interface {
             // Match segahang.cpp ratio: FM 0.15, each SSG 0.05 (3:1 FM to SSG per channel)
             const int32_t fm  = out.data[0];
             const int32_t ssg = out.data[1] + out.data[2] + out.data[3];
-            acc += (fm * 7 + (ssg * 7) / 3) / 20;
+            const int64_t fm_part  = (static_cast<int64_t>(fm) * 7 * fm_q) / 256;
+            const int64_t ssg_part = (static_cast<int64_t>((ssg * 7) / 3) * ssg_q) / 256;
+            acc += (fm_part + ssg_part) / 20;
             ++count;
         }
         if (count > 0) {
@@ -103,7 +107,9 @@ void Ym2203Wrap::reset() { impl_->reset(); }
 uint8_t Ym2203Wrap::read(uint8_t offset) { return impl_->chip.read(offset & 1u); }
 void Ym2203Wrap::write(uint8_t offset, uint8_t data) { impl_->chip.write(offset & 1u, data); }
 void Ym2203Wrap::advance_clocks(int32_t clocks) { impl_->advance_clocks(clocks); }
-int32_t Ym2203Wrap::generate_sample(uint32_t out_rate) { return impl_->generate_sample(out_rate); }
+int32_t Ym2203Wrap::generate_sample(uint32_t out_rate, float fm_gain, float ssg_gain) {
+    return impl_->generate_sample(out_rate, fm_gain, ssg_gain);
+}
 void Ym2203Wrap::set_irq_callback(std::function<void(bool)> cb) { impl_->irq_cb = std::move(cb); }
 
 std::vector<uint8_t> Ym2203Wrap::save_state() {

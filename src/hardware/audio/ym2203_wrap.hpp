@@ -20,8 +20,8 @@ public:
 
     // Advance by Z80/OPN clock cycles (Space Harrier YM2203 clock = 4 MHz)
     void advance_clocks(int32_t clocks);
-    // Generate one sample at 44100 Hz
-    int32_t generate_sample(uint32_t out_rate);
+    // Generate one sample at 44100 Hz with independent FM/SSG gain scaling (0.0..2.0)
+    int32_t generate_sample(uint32_t out_rate, float fm_gain = 1.0f, float ssg_gain = 1.0f);
 
     void set_irq_callback(std::function<void(bool)> cb);
 

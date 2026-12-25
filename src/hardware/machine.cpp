@@ -59,6 +59,68 @@ void Machine::SoundBus::out(uint16_t port, uint8_t val) {
     (void)val;
 }
 
+bool Machine::is_main_theme_cmd(uint8_t cmd) {
+    return cmd >= 0xADu && cmd <= 0xB1u;
+}
+
+bool Machine::is_bgm_cmd(uint8_t cmd) {
+    switch (cmd) {
+        case 0xA3u: case 0xA4u: case 0xA5u: case 0xA6u:
+        case 0xAAu: case 0xABu:
+        case 0xADu: case 0xAEu: case 0xAFu: case 0xB0u: case 0xB1u: case 0xB2u:
+        case 0xB7u: case 0xB8u: case 0xB9u:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool Machine::is_bgm_stop_cmd(uint8_t cmd) {
+    return cmd == 0x00u || cmd == 0xFFu || (cmd >= 0x01u && cmd <= 0x7Fu);
+}
+
+bool Machine::should_mute_bgm_state(BgmState st) const {
+    switch (audio_cfg_.custom_bgm_mode) {
+        case CustomBgmMode::Off:       return false;
+        case CustomBgmMode::MainTheme: return st == BgmState::MainTheme;
+        case CustomBgmMode::AllBgm:    return st != BgmState::Stopped;
+    }
+    return false;
+}
+
+void Machine::update_bgm_state(BgmState next) {
+    if (next != bgm_state_) {
+        bgm_state_ = next;
+        ++bgm_seq_;
+    }
+}
+
+void Machine::set_audio_config(const AudioMixConfig& cfg) {
+    AudioMixConfig clamped = cfg;
+    clamped.master_gain = std::clamp(clamped.master_gain, 0.0f, 1.5f);
+    clamped.fm_gain     = std::clamp(clamped.fm_gain,     0.0f, 1.5f);
+    clamped.ssg_gain    = std::clamp(clamped.ssg_gain,    0.0f, 1.5f);
+    clamped.pcm_gain    = std::clamp(clamped.pcm_gain,    0.0f, 1.5f);
+
+    const bool mode_changed = (clamped.custom_bgm_mode != audio_cfg_.custom_bgm_mode);
+    const bool was_muting = should_mute_bgm_state(bgm_state_);
+    audio_cfg_ = clamped;
+    const bool now_muting = should_mute_bgm_state(bgm_state_);
+
+    if (roms_ && !mem_.z80_reset_asserted) {
+        if (!was_muting && now_muting) {
+            sound_bus_.latch = 0x00u;
+            z80_.assert_nmi();
+        } else if (was_muting && !now_muting && last_bgm_cmd_ != 0u) {
+            sound_bus_.latch = last_bgm_cmd_;
+            z80_.assert_nmi();
+        }
+    }
+    if (mode_changed) {
+        ++bgm_seq_;
+    }
+}
+
 Machine::Machine() : main_bus_(mem_), sub_bus_(mem_) {
     audio_buf_.resize(kSamplesPerFrame * 2, 0);
     sound_bus_.mem = &mem_;
@@ -70,7 +132,22 @@ Machine::Machine() : main_bus_(mem_), sub_bus_(mem_) {
     });
 
     mem_.on_sound_cmd = [this](uint8_t cmd) {
-        sound_bus_.latch = cmd;
+        if (is_main_theme_cmd(cmd)) {
+            last_bgm_cmd_ = cmd;
+            update_bgm_state(BgmState::MainTheme);
+        } else if (is_bgm_cmd(cmd)) {
+            last_bgm_cmd_ = cmd;
+            update_bgm_state(BgmState::OtherBgm);
+        } else if (is_bgm_stop_cmd(cmd)) {
+            last_bgm_cmd_ = 0u;
+            update_bgm_state(BgmState::Stopped);
+        }
+
+        uint8_t forwarded = cmd;
+        if (is_bgm_cmd(cmd) && should_mute_bgm_state(bgm_state_)) {
+            forwarded = 0x00u;
+        }
+        sound_bus_.latch = forwarded;
         z80_.assert_nmi();
     };
     mem_.on_z80_reset = [this](bool asserted) {
@@ -78,6 +155,9 @@ Machine::Machine() : main_bus_(mem_), sub_bus_(mem_) {
             z80_.reset();
             ym2203_.reset();
             segapcm_.reset();
+            last_bgm_cmd_ = 0u;
+            bgm_state_ = BgmState::Stopped;
+            ++bgm_seq_;
         }
     };
     mem_.on_sub_irq4 = [this]() {
@@ -121,6 +201,9 @@ void Machine::reset() {
     z80_.reset();
     ym2203_.reset();
     segapcm_.reset();
+    last_bgm_cmd_ = 0u;
+    bgm_state_ = BgmState::Stopped;
+    ++bgm_seq_;
     audio_buf_.assign(kSamplesPerFrame * 2, 0);
     audio_frames_generated_ = 0;
     audio_acc_ = 0;
@@ -185,6 +268,33 @@ void Machine::step_frame(bool render_video) {
 
     audio_frames_generated_ = 0;
 
+    const int32_t master_q = static_cast<int32_t>(std::clamp(audio_cfg_.master_gain, 0.0f, 1.5f) * 256.0f + 0.5f);
+    const float fm_gain = audio_cfg_.fm_gain;
+    const float ssg_gain = audio_cfg_.ssg_gain;
+    const float pcm_gain = audio_cfg_.pcm_gain;
+
+    auto emit_audio_sample = [&]() {
+        int32_t l = 0;
+        int32_t r = 0;
+        const bool muted = mem_.z80_reset_asserted || mem_.audio_mute;
+        if (!muted) {
+            const int32_t ym_sample = ym2203_.generate_sample(kSampleRate, fm_gain, ssg_gain);
+            l = ym_sample;
+            r = ym_sample;
+            segapcm_.mix_sample(l, r, kSampleRate, pcm_gain);
+            if (master_q == 0) {
+                l = 0;
+                r = 0;
+            } else if (master_q != 256) {
+                l = static_cast<int32_t>((static_cast<int64_t>(l) * master_q) / 256);
+                r = static_cast<int32_t>((static_cast<int64_t>(r) * master_q) / 256);
+            }
+        }
+        audio_buf_[audio_frames_generated_ * 2 + 0] = static_cast<int16_t>(std::clamp(l, -32768, 32767));
+        audio_buf_[audio_frames_generated_ * 2 + 1] = static_cast<int16_t>(std::clamp(r, -32768, 32767));
+        ++audio_frames_generated_;
+    };
+
     for (int line = 0; line < kScanlines; ++line) {
         if (line == 224) {
             // Sub 68k receives IRQ4 strictly from Main 0x126C via i8255[1] Port A bit 6
@@ -228,37 +338,15 @@ void Machine::step_frame(bool render_video) {
         }
 
         // Generate proportional stereo audio samples
-        const bool muted = mem_.z80_reset_asserted || mem_.audio_mute;
         audio_acc_ += kSamplesPerFrame;
         while (audio_acc_ >= static_cast<uint32_t>(kScanlines) && audio_frames_generated_ < kSamplesPerFrame) {
             audio_acc_ -= static_cast<uint32_t>(kScanlines);
-            int32_t l = 0;
-            int32_t r = 0;
-            if (!muted) {
-                const int32_t ym_sample = ym2203_.generate_sample(kSampleRate);
-                l = ym_sample;
-                r = ym_sample;
-                segapcm_.mix_sample(l, r, kSampleRate);
-            }
-            audio_buf_[audio_frames_generated_ * 2 + 0] = static_cast<int16_t>(std::clamp(l, -32768, 32767));
-            audio_buf_[audio_frames_generated_ * 2 + 1] = static_cast<int16_t>(std::clamp(r, -32768, 32767));
-            ++audio_frames_generated_;
+            emit_audio_sample();
         }
     }
 
-    const bool muted = mem_.z80_reset_asserted || mem_.audio_mute;
     while (audio_frames_generated_ < kSamplesPerFrame) {
-        int32_t l = 0;
-        int32_t r = 0;
-        if (!muted) {
-            const int32_t ym_sample = ym2203_.generate_sample(kSampleRate);
-            l = ym_sample;
-            r = ym_sample;
-            segapcm_.mix_sample(l, r, kSampleRate);
-        }
-        audio_buf_[audio_frames_generated_ * 2 + 0] = static_cast<int16_t>(std::clamp(l, -32768, 32767));
-        audio_buf_[audio_frames_generated_ * 2 + 1] = static_cast<int16_t>(std::clamp(r, -32768, 32767));
-        ++audio_frames_generated_;
+        emit_audio_sample();
     }
 
     if (render_video) {
@@ -485,6 +573,29 @@ bool Machine::load_state(std::span<const uint8_t> data) {
     if (!segapcm_.load_state(ptr, size, pos)) return false;
 
     if (!rd32(audio_acc_) || !rd64(frame_count_)) return false;
+
+    // Infer BGM state from restored Z80 RAM without changing SHSS v1 format
+    if (sound_bus_.ram[0x020] != 0u) {
+        const uint8_t tid = sound_bus_.ram[0x001];
+        if (tid >= 0x09u && tid <= 0x0Du) {
+            bgm_state_ = BgmState::MainTheme;
+            last_bgm_cmd_ = static_cast<uint8_t>(0xADu + (tid - 0x09u));
+        } else if (tid >= 0x01u && tid <= 0x12u) {
+            bgm_state_ = BgmState::OtherBgm;
+            last_bgm_cmd_ = 0u;
+        } else {
+            bgm_state_ = BgmState::Stopped;
+            last_bgm_cmd_ = 0u;
+        }
+    } else {
+        bgm_state_ = BgmState::Stopped;
+        last_bgm_cmd_ = 0u;
+    }
+    ++bgm_seq_;
+    if (should_mute_bgm_state(bgm_state_) && !mem_.z80_reset_asserted) {
+        sound_bus_.latch = 0x00u;
+        z80_.assert_nmi();
+    }
 
     audio_buf_.assign(kSamplesPerFrame * 2, 0);
     audio_frames_generated_ = 0;
