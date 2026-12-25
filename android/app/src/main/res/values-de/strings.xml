@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">Entfernen</string>
     <string name="custom_bgm_mode">Eigene BGM-Modus</string>
     <string name="custom_bgm_off">Aus (Original-Arcade-Musik)</string>
-    <string name="custom_bgm_main">Nur Hauptthema (Boss &amp; Jingles original)</string>
-    <string name="custom_bgm_all">Alle BGM (alle Effekte &amp; Stimmen bleiben)</string>
+    <string name="custom_bgm_main">Pro Slot (leere Slots bleiben original)</string>
+    <string name="custom_bgm_all">Alle BGM (Boss-/Bonus-Slot oder Hauptthema)</string>
+    <string name="bgm_slot_main">Hauptthema</string>
+    <string name="bgm_slot_boss">Boss-Musik</string>
+    <string name="bgm_slot_bonus">Bonus-Stage</string>
+    <string name="bgm_slot_status_empty">%1$s · Leer</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">Eigene BGM geladen: %1$s</string>
     <string name="custom_bgm_removed">Eigene BGM entfernt</string>
     <string name="custom_bgm_error">Audiodatei konnte nicht geladen werden: %1$s</string>

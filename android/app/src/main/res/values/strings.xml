@@ -82,8 +82,13 @@
     <string name="custom_bgm_clear">Remove</string>
     <string name="custom_bgm_mode">Custom BGM mode</string>
     <string name="custom_bgm_off">Off (original arcade music)</string>
-    <string name="custom_bgm_main">Main theme only (keep boss &amp; jingles)</string>
-    <string name="custom_bgm_all">All BGM (keep all SFX &amp; voices)</string>
+    <string name="custom_bgm_main">Per slot (empty slots keep original music)</string>
+    <string name="custom_bgm_all">All BGM (Boss/Bonus slots or main track)</string>
+    <string name="bgm_slot_main">Main theme</string>
+    <string name="bgm_slot_boss">Boss theme</string>
+    <string name="bgm_slot_bonus">Bonus stage</string>
+    <string name="bgm_slot_status_empty">%1$s · Empty</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">Custom BGM loaded: %1$s</string>
     <string name="custom_bgm_removed">Custom BGM removed</string>
     <string name="custom_bgm_error">Could not load audio file: %1$s</string>

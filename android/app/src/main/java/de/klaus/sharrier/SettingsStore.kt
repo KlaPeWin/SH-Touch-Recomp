@@ -43,8 +43,14 @@ enum class FpsMode(val targetHz: Int) {
 
 enum class CustomBgmMode(val id: Int) {
     OFF(0),
-    MAIN_THEME(1),
-    ALL_BGM(2)
+    MAIN_THEME(1), // Per-slot mode: Main, Boss, Bonus (empty slots keep original music)
+    ALL_BGM(2)     // Replace all BGM (Boss/Bonus slots or fallback to Main track)
+}
+
+enum class BgmSlot(val bit: Int, val fileName: String) {
+    MAIN(1, "custom_bgm_track"),
+    BOSS(2, "custom_bgm_boss"),
+    BONUS(4, "custom_bgm_bonus")
 }
 
 class SettingsStore(context: Context) {
@@ -155,4 +161,26 @@ class SettingsStore(context: Context) {
     var customBgmName: String
         get() = prefs.getString("custom_bgm_name", "") ?: ""
         set(value) { prefs.edit().putString("custom_bgm_name", value).apply() }
+
+    var customBgmBossName: String
+        get() = prefs.getString("custom_bgm_boss_name", "") ?: ""
+        set(value) { prefs.edit().putString("custom_bgm_boss_name", value).apply() }
+
+    var customBgmBonusName: String
+        get() = prefs.getString("custom_bgm_bonus_name", "") ?: ""
+        set(value) { prefs.edit().putString("custom_bgm_bonus_name", value).apply() }
+
+    fun getCustomBgmName(slot: BgmSlot): String = when (slot) {
+        BgmSlot.MAIN -> customBgmName
+        BgmSlot.BOSS -> customBgmBossName
+        BgmSlot.BONUS -> customBgmBonusName
+    }
+
+    fun setCustomBgmName(slot: BgmSlot, name: String) {
+        when (slot) {
+            BgmSlot.MAIN -> customBgmName = name
+            BgmSlot.BOSS -> customBgmBossName = name
+            BgmSlot.BONUS -> customBgmBonusName = name
+        }
+    }
 }

@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">移除</string>
     <string name="custom_bgm_mode">自定义 BGM 模式</string>
     <string name="custom_bgm_off">关闭（原版街机音乐）</string>
-    <string name="custom_bgm_main">仅主旋律（保留 Boss 与过场音乐）</string>
-    <string name="custom_bgm_all">全部 BGM（保留音效与语音）</string>
+    <string name="custom_bgm_main">按槽位替换（空槽位保留原版音乐）</string>
+    <string name="custom_bgm_all">全部 BGM（优先 Boss/奖励槽位或主旋律）</string>
+    <string name="bgm_slot_main">主旋律</string>
+    <string name="bgm_slot_boss">Boss 音乐</string>
+    <string name="bgm_slot_bonus">奖励关卡</string>
+    <string name="bgm_slot_status_empty">%1$s · 空</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">已加载自定义 BGM：%1$s</string>
     <string name="custom_bgm_removed">已移除自定义 BGM</string>
     <string name="custom_bgm_error">无法加载音频文件：%1$s</string>

@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">削除</string>
     <string name="custom_bgm_mode">カスタムBGMモード</string>
     <string name="custom_bgm_off">オフ（元のアーケード音楽）</string>
-    <string name="custom_bgm_main">メインテーマのみ（ボス＆ジングルは原曲）</string>
-    <string name="custom_bgm_all">全BGM（効果音＆ボイスは維持）</string>
+    <string name="custom_bgm_main">スロット別（空スロットは原曲のまま）</string>
+    <string name="custom_bgm_all">全BGM（ボス／ボーナス枠またはメイン曲）</string>
+    <string name="bgm_slot_main">メインテーマ</string>
+    <string name="bgm_slot_boss">ボス戦BGM</string>
+    <string name="bgm_slot_bonus">ボーナスステージ</string>
+    <string name="bgm_slot_status_empty">%1$s · 未設定</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">カスタムBGMを読み込みました: %1$s</string>
     <string name="custom_bgm_removed">カスタムBGMを削除しました</string>
     <string name="custom_bgm_error">音声ファイルを読み込めません: %1$s</string>

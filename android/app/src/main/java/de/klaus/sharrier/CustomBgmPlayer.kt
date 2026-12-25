@@ -8,60 +8,81 @@ import android.provider.OpenableColumns
 import java.io.File
 
 /**
- * Bring-Your-Own Custom BGM player backed by Android MediaPlayer.
- * Copies the user-selected audio file (MP3/OGG/M4A/FLAC/WAV) into app-private storage
- * and syncs playback cleanly with the emulated Space Harrier Z80 BGM state.
+ * Bring-Your-Own Custom BGM player with dedicated Main Theme, Boss, and Bonus Stage slots.
+ * Copies user-selected audio files (MP3/OGG/M4A/FLAC/WAV) into app-private storage and
+ * switches playback cleanly based on the emulated Space Harrier Z80 BGM state.
  */
 class CustomBgmPlayer(context: Context) {
-    val trackFile: File = File(context.filesDir, "custom_bgm_track")
-    private val tmpFile: File = File(context.filesDir, "custom_bgm_track.tmp")
+    private val filesDir: File = context.filesDir
 
     private var player: MediaPlayer? = null
+    private var activeSlot: BgmSlot? = null
     private var prepared: Boolean = false
     private var currentVol: Float = 0.85f
-    private var lastBgmState: Int = 0
 
-    fun hasTrack(): Boolean = trackFile.exists() && trackFile.length() > 0L
+    fun trackFile(slot: BgmSlot): File = File(filesDir, slot.fileName)
 
-    fun importFromUri(context: Context, uri: Uri): Result<String> = runCatching {
+    fun hasTrack(slot: BgmSlot): Boolean {
+        val f = trackFile(slot)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun slotsMask(): Int {
+        var mask = 0
+        for (slot in BgmSlot.entries) {
+            if (hasTrack(slot)) mask = mask or slot.bit
+        }
+        return mask
+    }
+
+    fun importFromUri(context: Context, slot: BgmSlot, uri: Uri): Result<String> = runCatching {
         val displayName = queryDisplayName(context, uri) ?: "Custom BGM"
-        if (tmpFile.exists()) tmpFile.delete()
+        val dst = trackFile(slot)
+        val tmp = File(filesDir, "${slot.fileName}.tmp")
+        if (tmp.exists()) tmp.delete()
+
         context.contentResolver.openInputStream(uri)?.use { input ->
-            tmpFile.outputStream().use { output ->
+            tmp.outputStream().use { output ->
                 input.copyTo(output)
             }
         } ?: error("Cannot open audio stream")
-        if (tmpFile.length() == 0L) {
-            tmpFile.delete()
+        if (tmp.length() == 0L) {
+            tmp.delete()
             error("Audio file is empty")
         }
 
-        // Validate that MediaPlayer can decode this file before replacing the existing track
+        // Validate that MediaPlayer can decode this file before replacing the existing slot
         val probe = MediaPlayer()
         try {
             probe.setAudioAttributes(buildAudioAttributes())
-            probe.setDataSource(tmpFile.absolutePath)
+            probe.setDataSource(tmp.absolutePath)
             probe.prepare()
         } catch (t: Throwable) {
             runCatching { probe.release() }
-            if (tmpFile.exists()) tmpFile.delete()
+            if (tmp.exists()) tmp.delete()
             throw t
         }
         runCatching { probe.release() }
 
-        releasePlayer()
-        if (trackFile.exists()) trackFile.delete()
-        if (!tmpFile.renameTo(trackFile)) {
-            tmpFile.copyTo(trackFile, overwrite = true)
-            tmpFile.delete()
+        if (activeSlot == slot) {
+            releasePlayer()
+        }
+        if (dst.exists()) dst.delete()
+        if (!tmp.renameTo(dst)) {
+            tmp.copyTo(dst, overwrite = true)
+            tmp.delete()
         }
         displayName
     }
 
-    fun clearTrack() {
-        releasePlayer()
-        if (trackFile.exists()) trackFile.delete()
-        if (tmpFile.exists()) tmpFile.delete()
+    fun clearTrack(slot: BgmSlot) {
+        if (activeSlot == slot) {
+            releasePlayer()
+        }
+        val dst = trackFile(slot)
+        val tmp = File(filesDir, "${slot.fileName}.tmp")
+        if (dst.exists()) dst.delete()
+        if (tmp.exists()) tmp.delete()
     }
 
     fun setVolume(vol: Float) {
@@ -71,16 +92,36 @@ class CustomBgmPlayer(context: Context) {
         }
     }
 
+    /**
+     * Exact mirror of C++ Machine::should_mute_bgm_state():
+     *   bgmState: 0=Stopped, 1=MainTheme, 2=Boss, 3=Bonus, 4=OtherBgm
+     */
+    private fun resolveTargetSlot(bgmState: Int, mode: CustomBgmMode): BgmSlot? = when (mode) {
+        CustomBgmMode.OFF -> null
+        CustomBgmMode.MAIN_THEME -> when (bgmState) {
+            1 -> BgmSlot.MAIN.takeIf { hasTrack(it) }
+            2 -> BgmSlot.BOSS.takeIf { hasTrack(it) }
+            3 -> BgmSlot.BONUS.takeIf { hasTrack(it) }
+            else -> null
+        }
+        CustomBgmMode.ALL_BGM -> when (bgmState) {
+            1 -> BgmSlot.MAIN.takeIf { hasTrack(it) }
+            2 -> BgmSlot.BOSS.takeIf { hasTrack(it) } ?: BgmSlot.MAIN.takeIf { hasTrack(it) }
+            3 -> BgmSlot.BONUS.takeIf { hasTrack(it) } ?: BgmSlot.MAIN.takeIf { hasTrack(it) }
+            4 -> BgmSlot.MAIN.takeIf { hasTrack(it) }
+            else -> null
+        }
+    }
+
     fun updateForGameState(bgmState: Int, mode: CustomBgmMode, gameActive: Boolean) {
-        lastBgmState = bgmState
-        val shouldPlay = gameActive && hasTrack() && when (mode) {
-            CustomBgmMode.OFF -> false
-            CustomBgmMode.MAIN_THEME -> (bgmState == 1)
-            CustomBgmMode.ALL_BGM -> (bgmState == 1 || bgmState == 2)
+        if (!gameActive) {
+            pauseForUi()
+            return
         }
 
-        if (shouldPlay) {
-            val mp = ensurePrepared() ?: return
+        val targetSlot = resolveTargetSlot(bgmState, mode)
+        if (targetSlot != null) {
+            val mp = ensurePrepared(targetSlot) ?: return
             runCatching {
                 mp.setVolume(currentVol, currentVol)
                 if (!mp.isPlaying) {
@@ -92,9 +133,7 @@ class CustomBgmPlayer(context: Context) {
             if (!prepared) return
             runCatching {
                 if (mp.isPlaying) mp.pause()
-                if (bgmState == 0 || (mode == CustomBgmMode.MAIN_THEME && bgmState == 2)) {
-                    mp.seekTo(0)
-                }
+                mp.seekTo(0)
             }
         }
     }
@@ -108,7 +147,6 @@ class CustomBgmPlayer(context: Context) {
     }
 
     fun stopAndReset() {
-        lastBgmState = 0
         val mp = player ?: return
         if (!prepared) return
         runCatching {
@@ -121,18 +159,20 @@ class CustomBgmPlayer(context: Context) {
         releasePlayer()
     }
 
-    private fun ensurePrepared(): MediaPlayer? {
-        if (!hasTrack()) return null
-        if (prepared && player != null) return player
+    private fun ensurePrepared(slot: BgmSlot): MediaPlayer? {
+        val f = trackFile(slot)
+        if (!f.exists() || f.length() == 0L) return null
+        if (prepared && activeSlot == slot && player != null) return player
         releasePlayer()
         return runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(buildAudioAttributes())
-                setDataSource(trackFile.absolutePath)
+                setDataSource(f.absolutePath)
                 isLooping = true
                 prepare()
                 setVolume(currentVol, currentVol)
                 player = this
+                activeSlot = slot
                 prepared = true
             }
         }.getOrElse {
@@ -144,6 +184,7 @@ class CustomBgmPlayer(context: Context) {
     private fun releasePlayer() {
         val mp = player
         player = null
+        activeSlot = null
         prepared = false
         if (mp != null) {
             runCatching {

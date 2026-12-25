@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">Xóa</string>
     <string name="custom_bgm_mode">Chế độ BGM tùy chỉnh</string>
     <string name="custom_bgm_off">Tắt (nhạc arcade gốc)</string>
-    <string name="custom_bgm_main">Chỉ nhạc chính (giữ nhạc boss &amp; jingle)</string>
-    <string name="custom_bgm_all">Tất cả BGM (giữ hiệu ứng &amp; giọng nói)</string>
+    <string name="custom_bgm_main">Theo từng ô (ô trống giữ nhạc gốc)</string>
+    <string name="custom_bgm_all">Tất cả BGM (dùng ô Boss/Bonus hoặc nhạc chính)</string>
+    <string name="bgm_slot_main">Nhạc chính</string>
+    <string name="bgm_slot_boss">Nhạc trùm (Boss)</string>
+    <string name="bgm_slot_bonus">Màn thưởng (Bonus)</string>
+    <string name="bgm_slot_status_empty">%1$s · Trống</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">Đã tải BGM tùy chỉnh: %1$s</string>
     <string name="custom_bgm_removed">Đã xóa BGM tùy chỉnh</string>
     <string name="custom_bgm_error">Không thể tải tệp âm thanh: %1$s</string>

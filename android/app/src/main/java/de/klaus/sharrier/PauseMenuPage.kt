@@ -34,9 +34,9 @@ class PauseMenuPage(
     private val onResetRequested: () -> Unit,
     private val onSwitchRomRequested: () -> Unit,
     private val onOpacityChanged: () -> Unit,
-    private val hasCustomBgm: () -> Boolean = { false },
-    private val onPickCustomBgmRequested: () -> Unit = {},
-    private val onClearCustomBgmRequested: () -> Unit = {},
+    private val hasCustomBgm: (BgmSlot) -> Boolean = { false },
+    private val onPickCustomBgmRequested: (BgmSlot) -> Unit = {},
+    private val onClearCustomBgmRequested: (BgmSlot) -> Unit = {},
     private val onAudioChanged: () -> Unit = {}
 ) {
     val rootView: View = LayoutInflater.from(context).inflate(R.layout.pause_menu_page, null)
@@ -45,8 +45,7 @@ class PauseMenuPage(
     private val scrollView: ScrollView = rootView.findViewById(R.id.menu_scroll)
 
     private var applyAction: (() -> Unit)? = null
-    private var bgmStatusText: TextView? = null
-    private var bgmClearButton: Button? = null
+    private var bgmSlotViews: Map<BgmSlot, Pair<TextView, Button>> = emptyMap()
     private var bgmModeGroup: RadioGroup? = null
     private var bgmModeButtons: Map<CustomBgmMode, Int> = emptyMap()
 
@@ -83,24 +82,38 @@ class PauseMenuPage(
             applyAction?.invoke()
         }
         applyAction = null
-        bgmStatusText = null
-        bgmClearButton = null
+        bgmSlotViews = emptyMap()
         bgmModeGroup = null
         bgmModeButtons = emptyMap()
         rootView.visibility = View.GONE
         onResumeRequested(applyChanges)
     }
 
-    fun refreshCustomBgmUi() {
-        val hasTrack = hasCustomBgm()
-        val name = settings.customBgmName
-        bgmStatusText?.text = if (hasTrack && name.isNotEmpty()) {
-            context.getString(R.string.custom_bgm_loaded, name)
+    private fun slotLabel(slot: BgmSlot): String = when (slot) {
+        BgmSlot.MAIN -> context.getString(R.string.bgm_slot_main)
+        BgmSlot.BOSS -> context.getString(R.string.bgm_slot_boss)
+        BgmSlot.BONUS -> context.getString(R.string.bgm_slot_bonus)
+    }
+
+    private fun formatBgmSlotStatus(slot: BgmSlot): String {
+        val label = slotLabel(slot)
+        val hasTrack = hasCustomBgm(slot)
+        val name = settings.getCustomBgmName(slot)
+        return if (hasTrack && name.isNotEmpty()) {
+            context.getString(R.string.bgm_slot_status_loaded, label, name)
         } else {
-            context.getString(R.string.custom_bgm_none)
+            context.getString(R.string.bgm_slot_status_empty, label)
         }
-        bgmClearButton?.isEnabled = hasTrack
-        bgmClearButton?.alpha = if (hasTrack) 1.0f else 0.45f
+    }
+
+    fun refreshCustomBgmUi() {
+        for ((slot, views) in bgmSlotViews) {
+            val (statusTv, clearBtn) = views
+            val hasTrack = hasCustomBgm(slot)
+            statusTv.text = formatBgmSlotStatus(slot)
+            clearBtn.isEnabled = hasTrack
+            clearBtn.alpha = if (hasTrack) 1.0f else 0.45f
+        }
         val targetId = bgmModeButtons[settings.customBgmMode]
         if (targetId != null) {
             bgmModeGroup?.check(targetId)
@@ -372,50 +385,49 @@ class PauseMenuPage(
         addGainSlider(R.string.vol_custom_bgm, settings.volCustomBgm, 100) { settings.volCustomBgm = it }
 
         addSubHeader(audioCard, context.getString(R.string.custom_bgm_header), dp)
-        val hasTrack = hasCustomBgm()
-        val trackStatus = TextView(context).apply {
-            text = if (hasTrack && settings.customBgmName.isNotEmpty()) {
-                context.getString(R.string.custom_bgm_loaded, settings.customBgmName)
-            } else {
-                context.getString(R.string.custom_bgm_none)
+        val slotViewsMap = mutableMapOf<BgmSlot, Pair<TextView, Button>>()
+        for (slot in BgmSlot.entries) {
+            val hasTrack = hasCustomBgm(slot)
+            val statusTv = TextView(context).apply {
+                text = formatBgmSlotStatus(slot)
+                textSize = 13f
+                setTextColor(Color.rgb(196, 212, 238))
+                setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
+                maxLines = 2
             }
-            textSize = 13f
-            setTextColor(Color.rgb(176, 198, 228))
-            setPadding(0, (2 * dp).toInt(), 0, (6 * dp).toInt())
-        }
-        bgmStatusText = trackStatus
-        audioCard.addView(trackStatus)
-
-        val bgmBtnRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, (6 * dp).toInt())
-        }
-        val btnPickBgm = Button(context).apply {
-            text = context.getString(R.string.custom_bgm_choose)
-            textSize = 12.5f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(42, 118, 198))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = (6 * dp).toInt()
+            val btnRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, (4 * dp).toInt())
             }
-            setOnClickListener { onPickCustomBgmRequested() }
+            val btnPick = Button(context).apply {
+                text = context.getString(R.string.custom_bgm_choose)
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                backgroundTintList = ColorStateList.valueOf(Color.rgb(42, 118, 198))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = (6 * dp).toInt()
+                }
+                setOnClickListener { onPickCustomBgmRequested(slot) }
+            }
+            val btnClear = Button(context).apply {
+                text = context.getString(R.string.custom_bgm_clear)
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                backgroundTintList = ColorStateList.valueOf(Color.rgb(156, 62, 62))
+                isEnabled = hasTrack
+                alpha = if (hasTrack) 1.0f else 0.45f
+                setOnClickListener { onClearCustomBgmRequested(slot) }
+            }
+            btnRow.addView(btnPick)
+            btnRow.addView(btnClear)
+            audioCard.addView(statusTv)
+            audioCard.addView(btnRow)
+            slotViewsMap[slot] = statusTv to btnClear
         }
-        val btnClearBgm = Button(context).apply {
-            text = context.getString(R.string.custom_bgm_clear)
-            textSize = 12.5f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(156, 62, 62))
-            isEnabled = hasTrack
-            alpha = if (hasTrack) 1.0f else 0.45f
-            setOnClickListener { onClearCustomBgmRequested() }
-        }
-        bgmClearButton = btnClearBgm
-        bgmBtnRow.addView(btnPickBgm)
-        bgmBtnRow.addView(btnClearBgm)
-        audioCard.addView(bgmBtnRow)
+        bgmSlotViews = slotViewsMap
 
         addSubHeader(audioCard, context.getString(R.string.custom_bgm_mode), dp)
         val bgmGroup = RadioGroup(context).apply {

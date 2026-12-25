@@ -594,7 +594,8 @@ JNIEXPORT void JNICALL
 Java_de_klaus_sharrier_NativeBridge_nativeSetAudioConfig(JNIEnv*, jobject,
                                                          jfloat master, jfloat fm,
                                                          jfloat ssg, jfloat pcm,
-                                                         jint custom_bgm_mode) {
+                                                         jint custom_bgm_mode,
+                                                         jint custom_bgm_slots_mask) {
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
     sh::hw::AudioMixConfig cfg;
     cfg.master_gain = static_cast<float>(master);
@@ -603,6 +604,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeSetAudioConfig(JNIEnv*, jobject,
     cfg.pcm_gain = static_cast<float>(pcm);
     const int m = std::clamp(static_cast<int>(custom_bgm_mode), 0, 2);
     cfg.custom_bgm_mode = static_cast<sh::hw::CustomBgmMode>(m);
+    cfg.custom_bgm_slots_mask = static_cast<uint8_t>(custom_bgm_slots_mask & 0x07);
     g_state.audio_cfg = cfg;
     if (g_state.initialized && g_state.machine) {
         g_state.machine->set_audio_config(cfg);

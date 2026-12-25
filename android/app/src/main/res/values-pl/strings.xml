@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">Usuń</string>
     <string name="custom_bgm_mode">Tryb własnej BGM</string>
     <string name="custom_bgm_off">Wyłączona (oryginalna muzyka arcade)</string>
-    <string name="custom_bgm_main">Tylko motyw główny (boss i dżingle oryginalne)</string>
-    <string name="custom_bgm_all">Cała BGM (efekty i głosy zostają)</string>
+    <string name="custom_bgm_main">Dla każdego slotu (puste = oryginał)</string>
+    <string name="custom_bgm_all">Cała BGM (sloty bossa/bonusu lub główny)</string>
+    <string name="bgm_slot_main">Motyw główny</string>
+    <string name="bgm_slot_boss">Muzyka bossa</string>
+    <string name="bgm_slot_bonus">Etap bonusowy</string>
+    <string name="bgm_slot_status_empty">%1$s · Pusty</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">Załadowano własną BGM: %1$s</string>
     <string name="custom_bgm_removed">Usunięto własną BGM</string>
     <string name="custom_bgm_error">Nie można wczytać pliku audio: %1$s</string>

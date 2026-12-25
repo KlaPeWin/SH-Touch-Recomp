@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">Supprimer</string>
     <string name="custom_bgm_mode">Mode BGM perso</string>
     <string name="custom_bgm_off">Désactivé (musique arcade d’origine)</string>
-    <string name="custom_bgm_main">Thème principal uniquement (boss et jingles d’origine)</string>
-    <string name="custom_bgm_all">Toutes les BGM (effets et voix conservés)</string>
+    <string name="custom_bgm_main">Par emplacement (vides = musique d’origine)</string>
+    <string name="custom_bgm_all">Toutes les BGM (boss/bonus ou thème principal)</string>
+    <string name="bgm_slot_main">Thème principal</string>
+    <string name="bgm_slot_boss">Musique de boss</string>
+    <string name="bgm_slot_bonus">Stage bonus</string>
+    <string name="bgm_slot_status_empty">%1$s · Vide</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">BGM perso chargée : %1$s</string>
     <string name="custom_bgm_removed">BGM perso supprimée</string>
     <string name="custom_bgm_error">Impossible de charger l’audio : %1$s</string>

@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var topCutoutPx: Int = 0
     private var isMenuPaused: Boolean = false
     private var lastBgmState: Int = 0
+    private var pendingBgmSlot: BgmSlot = BgmSlot.MAIN
 
     private val romPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -51,7 +52,7 @@ class MainActivity : AppCompatActivity() {
 
     private val bgmPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            importCustomBgm(uri)
+            importCustomBgm(pendingBgmSlot, uri)
         }
     }
 
@@ -123,14 +124,17 @@ class MainActivity : AppCompatActivity() {
             onOpacityChanged = {
                 overlay.invalidate()
             },
-            hasCustomBgm = { customBgmPlayer.hasTrack() },
-            onPickCustomBgmRequested = {
+            hasCustomBgm = { slot -> customBgmPlayer.hasTrack(slot) },
+            onPickCustomBgmRequested = { slot ->
+                pendingBgmSlot = slot
                 bgmPicker.launch(arrayOf("audio/*"))
             },
-            onClearCustomBgmRequested = {
-                customBgmPlayer.clearTrack()
-                settings.customBgmName = ""
-                settings.customBgmMode = CustomBgmMode.OFF
+            onClearCustomBgmRequested = { slot ->
+                customBgmPlayer.clearTrack(slot)
+                settings.setCustomBgmName(slot, "")
+                if (customBgmPlayer.slotsMask() == 0) {
+                    settings.customBgmMode = CustomBgmMode.OFF
+                }
                 pushAudioConfig()
                 glView.resetBgmPoll()
                 pauseMenuPage.refreshCustomBgmUi()
@@ -212,20 +216,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pushAudioConfig() {
-        val effectiveMode = if (customBgmPlayer.hasTrack()) settings.customBgmMode else CustomBgmMode.OFF
+        val mask = customBgmPlayer.slotsMask()
+        val effectiveMode = if (mask != 0) settings.customBgmMode else CustomBgmMode.OFF
         NativeBridge.nativeSetAudioConfig(
             settings.volMaster,
             settings.volFm,
             settings.volSsg,
             settings.volPcm,
-            effectiveMode.id
+            effectiveMode.id,
+            mask
         )
         customBgmPlayer.setVolume(settings.volMaster * settings.volCustomBgm)
     }
 
-    private fun importCustomBgm(uri: Uri) {
-        customBgmPlayer.importFromUri(this, uri).onSuccess { displayName ->
-            settings.customBgmName = displayName
+    private fun importCustomBgm(slot: BgmSlot, uri: Uri) {
+        customBgmPlayer.importFromUri(this, slot, uri).onSuccess { displayName ->
+            settings.setCustomBgmName(slot, displayName)
             if (settings.customBgmMode == CustomBgmMode.OFF) {
                 settings.customBgmMode = CustomBgmMode.MAIN_THEME
             }

@@ -81,8 +81,13 @@
     <string name="custom_bgm_clear">삭제</string>
     <string name="custom_bgm_mode">사용자 BGM 모드</string>
     <string name="custom_bgm_off">끄기 (원본 아케이드 음악)</string>
-    <string name="custom_bgm_main">메인 테마만 교체 (보스/징글 원본 유지)</string>
-    <string name="custom_bgm_all">모든 BGM 교체 (효과음/음성 유지)</string>
+    <string name="custom_bgm_main">슬롯별 적용 (빈 슬롯은 원본 유지)</string>
+    <string name="custom_bgm_all">모든 BGM (보스/보너스 슬롯 또는 메인 트랙)</string>
+    <string name="bgm_slot_main">메인 테마</string>
+    <string name="bgm_slot_boss">보스 테마</string>
+    <string name="bgm_slot_bonus">보너스 스테이지</string>
+    <string name="bgm_slot_status_empty">%1$s · 비어 있음</string>
+    <string name="bgm_slot_status_loaded">%1$s · %2$s</string>
     <string name="custom_bgm_saved">사용자 BGM 로드됨: %1$s</string>
     <string name="custom_bgm_removed">사용자 BGM 삭제됨</string>
     <string name="custom_bgm_error">오디오 파일을 불러올 수 없음: %1$s</string>
