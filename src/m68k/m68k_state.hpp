@@ -43,6 +43,9 @@ struct M68kState {
     uint8_t  last_irq_level = 0;
     bool     nmi_pending = false;
 
+    // Runtime visual setting (not serialized in SHSS savestates so old states stay compatible)
+    int16_t  widescreen_margin_px = 0;
+
     uint64_t fallback_count = 0;
     std::function<void(uint32_t)> on_fallback_pc;
 

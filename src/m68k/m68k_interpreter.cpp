@@ -1,4 +1,5 @@
 #include "m68k/m68k_interpreter.hpp"
+#include "m68k/widescreen_hooks.hpp"
 
 #include <climits>
 
@@ -413,7 +414,12 @@ int M68kInterpreter::execute_insn(M68kState& s, M68kBus& bus, const M68kInsn& i)
         }
         case Opcode::CMPI: {
             const uint32_t v = read_ea(s, bus, i.dst, i.size);
-            (void)alu::do_sub(s, i.src.imm, v, i.size, false);
+            uint32_t sv = i.src.imm;
+            if (s.widescreen_margin_px > 0 && i.size == Size::Word &&
+                i.src.mode == EaMode::Imm && i.dst.mode == EaMode::Dn && i.dst.reg == 0) {
+                sv = widescreen::adjust_cull_bound(i.pc, static_cast<uint16_t>(sv), s.widescreen_margin_px);
+            }
+            (void)alu::do_sub(s, sv, v, i.size, false);
             cyc = 8;
             break;
         }
@@ -479,7 +485,11 @@ int M68kInterpreter::execute_insn(M68kState& s, M68kBus& bus, const M68kInsn& i)
             break;
         }
         case Opcode::CMP: {
-            const uint32_t v = read_ea(s, bus, i.src, i.size);
+            uint32_t v = read_ea(s, bus, i.src, i.size);
+            if (s.widescreen_margin_px > 0 && i.size == Size::Word &&
+                i.src.mode == EaMode::Imm && i.dst.mode == EaMode::Dn && i.dst.reg == 0) {
+                v = widescreen::adjust_cull_bound(i.pc, static_cast<uint16_t>(v), s.widescreen_margin_px);
+            }
             (void)alu::do_sub(s, v, s.d[i.reg], i.size, false);
             cyc = 6;
             break;
@@ -702,6 +712,15 @@ int M68kInterpreter::step(M68kState& s, M68kBus& bus) {
     if (s.stopped) {
         s.cycles += 4;
         return 4;
+    }
+    if (s.widescreen_margin_px > 0) {
+        const uint32_t pc = s.pc & 0x00FFFFFFu;
+        if (pc == 0x14AB6u && widescreen::handle_hw_sprite_x_cull(s, bus)) {
+            return 40;
+        }
+        if (pc == 0x14E2Eu) {
+            widescreen::mask_special_sprite_x(s);
+        }
     }
     const M68kInsn insn = M68kDecoder::decode(bus, s.pc);
     return execute_insn(s, bus, insn);
