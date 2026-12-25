@@ -37,6 +37,9 @@ private:
     // Measured periodic stripe parameters per row for seamless widescreen edge extension
     std::array<int, 256> row_ext_start_{};
     std::array<float, 256> row_ext_period_{};
+    // Smoothed edge pixels for widescreen (fixes 1-px Sega ROM notch at x=0/511)
+    std::array<uint8_t, 256> row_edge_x0_{};
+    std::array<uint8_t, 256> row_edge_x511_{};
 };
 
 } // namespace sh::video

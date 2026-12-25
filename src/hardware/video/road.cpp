@@ -57,6 +57,8 @@ void RoadRenderer::set_rom(std::span<const uint8_t> road_rom) {
     decoded_.assign(256u * 512u, 0);
     row_ext_start_.fill(0);
     row_ext_period_.fill(0.0f);
+    row_edge_x0_.fill(0);
+    row_edge_x511_.fill(0);
     if (road_rom.empty()) return;
 
     const size_t len = road_rom.size();
@@ -91,6 +93,22 @@ void RoadRenderer::set_rom(std::span<const uint8_t> road_rom) {
         } else {
             row_ext_start_[static_cast<size_t>(y)] = 0;
             row_ext_period_[static_cast<size_t>(y)] = 0.0f;
+        }
+
+        // Heal isolated 1-px ROM edge notches at x=0 (109/256 rows) and x=511 (29/256 rows)
+        // for widescreen display only (native 320x224 legacy path stays 100% bit-exact).
+        row_edge_x0_[static_cast<size_t>(y)] = dst[0];
+        row_edge_x511_[static_cast<size_t>(y)] = dst[511];
+        const float ep = row_ext_period_[static_cast<size_t>(y)];
+        if (ep > 0.0f) {
+            const float inv_p = 1.0f / ep;
+            const int es = row_ext_start_[static_cast<size_t>(y)];
+            if (dst[0] != dst[1] && dst[wrap_wing_px(-1, es, ep, inv_p)] == dst[1]) {
+                row_edge_x0_[static_cast<size_t>(y)] = dst[1];
+            }
+            if (dst[511] != dst[510] && dst[wrap_wing_px(512, es, ep, inv_p)] == dst[510]) {
+                row_edge_x511_[static_cast<size_t>(y)] = dst[510];
+            }
         }
     }
 }
@@ -278,6 +296,9 @@ void RoadRenderer::draw(const uint8_t* road_ram,
                 const int ext_start = row_ext_start_[static_cast<size_t>(idx_eff)];
                 const float ext_period = row_ext_period_[static_cast<size_t>(idx_eff)];
                 const float inv_period = (ext_period > 0.0f) ? (1.0f / ext_period) : 0.0f;
+                const bool fix_edges = (lw > kWidth && ext_period > 0.0f);
+                const uint8_t edge0 = row_edge_x0_[static_cast<size_t>(idx_eff)];
+                const uint8_t edge511 = row_edge_x511_[static_cast<size_t>(idx_eff)];
 
                 const double spos0 = p11 + (x0_offset + 24.0);
                 int64_t spos_fp = static_cast<int64_t>(std::floor(spos0 * 4294967296.0));
@@ -286,7 +307,9 @@ void RoadRenderer::draw(const uint8_t* road_ram,
                     const int px_signed = static_cast<int>(spos_fp >> 32) - 0x600;
                     int md = 3;
                     if (static_cast<unsigned>(px_signed) < 512u) {
-                        md = src[px_signed];
+                        if (fix_edges && px_signed == 0) md = edge0;
+                        else if (fix_edges && px_signed == 511) md = edge511;
+                        else md = src[px_signed];
                     } else if (ext_period > 0.0f) {
                         md = src[wrap_wing_px(px_signed, ext_start, ext_period, inv_period)];
                     }
@@ -326,6 +349,9 @@ void RoadRenderer::draw(const uint8_t* road_ram,
                     const int ext_start = row_ext_start_[static_cast<size_t>(idx_eff)];
                     const float ext_period = row_ext_period_[static_cast<size_t>(idx_eff)];
                     const float inv_period = (ext_period > 0.0f) ? (1.0f / ext_period) : 0.0f;
+                    const bool fix_edges = (lw > kWidth && ext_period > 0.0f);
+                    const uint8_t edge0 = row_edge_x0_[static_cast<size_t>(idx_eff)];
+                    const uint8_t edge511 = row_edge_x511_[static_cast<size_t>(idx_eff)];
 
                     const double d0 = x0_offset - x_flip_m0;
                     int64_t dp_fp = static_cast<int64_t>(std::floor(d0 * 4294967296.0));
@@ -356,7 +382,9 @@ void RoadRenderer::draw(const uint8_t* road_ram,
                         const int px_signed = (ctr9n9p - 0xC0) * 8 + (ss8j_bit0 ? ctr9m : (ctr9m ^ 7));
                         int md = 3;
                         if (static_cast<unsigned>(px_signed) < 512u) {
-                            md = src[px_signed];
+                            if (fix_edges && px_signed == 0) md = edge0;
+                            else if (fix_edges && px_signed == 511) md = edge511;
+                            else md = src[px_signed];
                         } else if (ext_period > 0.0f) {
                             md = src[wrap_wing_px(px_signed, ext_start, ext_period, inv_period)];
                         }

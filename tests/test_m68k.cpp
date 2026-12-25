@@ -365,6 +365,27 @@ int run_m68k_tests(const sh::rom::RomSet& roms) {
                       << " first=(" << first_x << "," << first_y << ") 43=0x"
                       << std::hex << first_a << " ws=0x" << first_b << std::dec << "\n";
         }
+
+        // Verify Sega ROM 1-px edge notch at x=0 (row 210) is healed in widescreen
+        std::vector<uint8_t> synth_road(0x1000, 0);
+        // Line 0: control = 210 (monotonic ground, ROM enabled), hpos[210] = 0x0600 -> x=0 lands in left wing
+        synth_road[0] = 0x00u; synth_road[1] = 210u;
+        synth_road[0x200u + 210u * 2u + 0] = 0x06u;
+        synth_road[0x200u + 210u * 2u + 1] = 0x00u;
+        synth_road[0x600u + 210u * 2u + 0] = 0x00u;
+        synth_road[0x600u + 210u * 2u + 1] = 0x2Au; // distinct colors for md=0 vs md=1
+        std::vector<uint16_t> fb_edge(560 * 224, 0);
+        road.draw(synth_road.data(), nullptr, 1.0f, fb_edge.data(), 560, 1, false);
+        int isolated_glitches = 0;
+        for (int x = 1; x < 559; ++x) {
+            if (fb_edge[x - 1] == fb_edge[x + 1] && fb_edge[x] != fb_edge[x - 1]) {
+                ++isolated_glitches;
+            }
+        }
+        expect(isolated_glitches == 0, "road_ws: 1-px ROM edge glitch still visible on row 210");
+        if (isolated_glitches == 0) {
+            std::cout << "[PASS] road_edge_glitch_fix: row 210 seam clean (0 isolated 1-px glitches)\n";
+        }
     }
 
     // Widescreen Hi-Res + Stage 2 Culling Fix Test
