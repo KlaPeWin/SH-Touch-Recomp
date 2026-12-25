@@ -4,15 +4,19 @@ Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save sl
 
 **Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
-## [Download v0.3 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.3)
+## [Download v0.5 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5)
 
-Install **SH-Touch-Recomp-0.3-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have the signed v0.2 release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
+Install **SH-Touch-Recomp-0.5-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
 
 ![SH Touch Recomp](docs/quiver/header.webp)
 
-### New in 0.3
+### New in 0.5
 
-Open the gear menu and look under **Display & performance** on the new full-screen settings page.
+Open **Audio mixer & custom BGM** in the gear menu to adjust five volume controls or pick your own tracks for the main theme, boss fights and bonus stage. In **Per slot** mode, you can replace just one track and keep the original music everywhere else. [See audio settings](#audio-mixer--custom-bgm).
+
+### Display options introduced in 0.3
+
+Open the gear menu and look under **Display & performance** on the full-screen settings page.
 
 - **Auto widescreen** extends the scene in landscape up to 21:9. The optional 68k patch reduces objects popping into view at the edges. Turn off widescreen for the original framing.
 - **Hi-Res** renders at twice the original resolution on Android. Turn it off to reduce GPU and CPU workload.
