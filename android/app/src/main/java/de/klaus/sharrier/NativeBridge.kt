@@ -12,7 +12,7 @@ object NativeBridge {
     }
 
     external fun nativeInit(romZipBytes: ByteArray): String
-    external fun nativeStepFrame(stickX: Int, stickY: Int, buttonsMask: Int)
+    external fun nativeStepFrame(stickX: Int, stickY: Int, buttonsMask: Int, renderVideo: Boolean)
     external fun nativeSetVideoConfig(logicalW: Int, scale: Int, widescreen: Boolean, cullFix: Boolean)
     external fun nativeRenderInterpolated(alpha: Float)
     external fun nativePullAudio(outBuffer: ShortArray, numStereoFrames: Int): Int

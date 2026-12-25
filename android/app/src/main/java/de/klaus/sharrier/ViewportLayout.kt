@@ -87,7 +87,7 @@ object ViewportLayout {
                 (gameRect.bottom + frameThick).coerceAtMost(h.toFloat())
             )
             val deckRect = RectF(0f, bezelOuterRect.bottom, w.toFloat(), h.toFloat())
-            val renderScale = if (!hiRes) 1 else if (gameRect.height() >= 760f && fpsMode == FpsMode.FPS_60) 3 else 2
+            val renderScale = if (hiRes) 2 else 1
             return ScreenLayout(w, h, true, gameRect, bezelOuterRect, marqueeRect, deckRect, RectF(), 320, renderScale)
         } else if (useWs) {
             // Landscape auto-widescreen: fit cleanly outside the non-overlapping right button strip
@@ -119,7 +119,7 @@ object ViewportLayout {
                 (gameRect.bottom + frameThick).coerceAtMost(h.toFloat())
             )
             val rightSideRect = RectF(bezelOuterRect.right, 0f, w.toFloat(), h.toFloat())
-            val renderScale = if (!hiRes) 1 else if (gameRect.height() >= 760f && fpsMode == FpsMode.FPS_60) 3 else 2
+            val renderScale = if (hiRes) 2 else 1
             return ScreenLayout(w, h, false, gameRect, bezelOuterRect, RectF(), RectF(), rightSideRect, logicalW, renderScale)
         } else {
             // Classic 4:3 Landscape: guarantee at least minSideStrip on the right (zero overlap)
@@ -159,7 +159,7 @@ object ViewportLayout {
                 (gameRect.bottom + frameThick).coerceAtMost(h.toFloat())
             )
             val rightSideRect = RectF(bezelOuterRect.right, 0f, w.toFloat(), h.toFloat())
-            val renderScale = if (!hiRes) 1 else if (gameRect.height() >= 760f && fpsMode == FpsMode.FPS_60) 3 else 2
+            val renderScale = if (hiRes) 2 else 1
             return ScreenLayout(w, h, false, gameRect, bezelOuterRect, RectF(), RectF(), rightSideRect, 320, renderScale)
         }
     }

@@ -552,7 +552,8 @@ Java_de_klaus_sharrier_NativeBridge_nativeRenderInterpolated(JNIEnv*, jobject, j
 
 JNIEXPORT void JNICALL
 Java_de_klaus_sharrier_NativeBridge_nativeStepFrame(JNIEnv*, jobject,
-                                                    jint stick_x, jint stick_y, jint buttons_mask) {
+                                                    jint stick_x, jint stick_y,
+                                                    jint buttons_mask, jboolean render_video) {
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
     if (!g_state.initialized || !g_state.machine) return;
 
@@ -566,9 +567,12 @@ Java_de_klaus_sharrier_NativeBridge_nativeStepFrame(JNIEnv*, jobject,
     inp.service = (mask & sh::hw::kBtnService) != 0;
     inp.test    = (mask & sh::hw::kBtnTest) != 0;
 
-    g_state.machine->step_frame();
+    const bool do_render = (render_video == JNI_TRUE);
+    g_state.machine->step_frame(do_render);
     g_state.audio.push(g_state.machine->audio_buffer(), g_state.machine->audio_frame_count());
-    copy_machine_fb_locked(g_state);
+    if (do_render) {
+        copy_machine_fb_locked(g_state);
+    }
 }
 
 JNIEXPORT jint JNICALL

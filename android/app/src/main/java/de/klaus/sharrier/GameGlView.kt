@@ -118,16 +118,21 @@ class GameGlView(
         if (emuActive) {
             pushVideoConfigIfNeeded()
             accNs += delta
+            val useInterp = (settings.fpsMode != FpsMode.FPS_60)
             var steps = 0
             while (accNs >= frameNs && steps < 2) {
                 val (sx, sy, mask) = inputProvider()
-                NativeBridge.nativeStepFrame(sx, sy, mask)
-                accNs -= frameNs
+                val nextAcc = accNs - frameNs
+                // Render only on the final step when interpolation is off; when interpolation is on,
+                // render strictly once after the loop via nativeRenderInterpolated(alpha).
+                val shouldRender = !useInterp && (steps == 1 || nextAcc < frameNs)
+                NativeBridge.nativeStepFrame(sx, sy, mask, shouldRender)
+                accNs = nextAcc
                 steps++
             }
             if (accNs > frameNs * 2) accNs = 0L
 
-            if (settings.fpsMode != FpsMode.FPS_60) {
+            if (useInterp) {
                 val alpha = (accNs.toFloat() / frameNs.toFloat()).coerceIn(0f, 1f)
                 NativeBridge.nativeRenderInterpolated(alpha)
             }
