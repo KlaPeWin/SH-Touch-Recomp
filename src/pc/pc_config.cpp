@@ -81,6 +81,22 @@ void PcConfig::reset_bindings() {
     btn_mode_toggle = 5;
 }
 
+void PcConfig::apply_xinput_defaults() {
+    axis_x = 0;
+    axis_y = 1;
+    deadzone = 0.10f;
+    sensitivity = 1.00f;
+    expo = 0.25f;
+    invert_x = false;
+    invert_y = false;
+    btn_fire = 0;        // A (plus analog RT trigger)
+    btn_autofire = 2;    // X
+    btn_coin = 6;        // Back / View
+    btn_start = 7;       // Start / Menu
+    btn_menu = 4;        // LB
+    btn_mode_toggle = 5; // RB
+}
+
 std::string exe_directory() {
     wchar_t buf[MAX_PATH * 2]{};
     const DWORD len = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));

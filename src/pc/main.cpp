@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
 
     sh::pc::PcConfig cfg;
     const std::string ini_path = sh::pc::config_file_path();
-    sh::pc::load_config(ini_path, cfg);
+    const bool had_ini = sh::pc::load_config(ini_path, cfg);
     if (!rom_override.empty()) {
         cfg.rom_path = rom_override;
     }
@@ -236,6 +236,10 @@ int main(int argc, char** argv) {
 
     sh::pc::PcInputManager input;
     input.refresh_devices(cfg);
+    if (!had_ini) {
+        if (input.is_game_controller()) cfg.apply_xinput_defaults();
+        else cfg.reset_bindings();
+    }
 
     sh::pc::PcMenu menu;
     std::string toast_msg;

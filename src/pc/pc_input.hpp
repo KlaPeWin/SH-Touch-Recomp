@@ -61,6 +61,8 @@ public:
     int device_count() const { return static_cast<int>(device_names_.size()); }
     const std::string& active_device_name() const { return telemetry_.device_name; }
     int active_device_index() const { return active_js_index_; }
+    bool is_game_controller() const { return gc_ != nullptr; }
+    std::string format_button_label(int btn) const;
 
     // Call for every SDL_Event; returns true if consumed by active capture or hot-plug
     void handle_event(const SDL_Event& ev, PcConfig& cfg);
@@ -96,6 +98,7 @@ private:
     float read_axis_norm(int axis) const;
     bool read_button(int btn) const;
 
+    SDL_GameController* gc_ = nullptr;
     SDL_Joystick* js_ = nullptr;
     int active_js_index_ = -1;
     std::vector<std::string> device_names_;

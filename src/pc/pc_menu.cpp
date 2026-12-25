@@ -193,23 +193,28 @@ void PcMenu::build_items(PcConfig& cfg, PcInputManager& input, const MenuCallbac
 
         // Button remaps
         auto add_btn = [&](const char* lbl, int cap, int& ref) {
-            items.push_back({lbl, cap_lbl(cap, btn_str(ref)), false, 0.0f, (capturing && cap_id == cap),
+            items.push_back({lbl, cap_lbl(cap, input.format_button_label(ref)), false, 0.0f, (capturing && cap_id == cap),
                 [&, cap](int d) {
                     if (d == 0) input.begin_capture_button(cap);
                     else ref = std::max(-1, ref + d);
                 }, nullptr});
         };
-        add_btn("BTN FIRE",        kCaptureFire,     cfg.btn_fire);
+        add_btn("BTN FIRE (+RT)",  kCaptureFire,     cfg.btn_fire);
         add_btn("BTN AUTO-FIRE",   kCaptureAutoFire, cfg.btn_autofire);
         add_btn("BTN COIN",        kCaptureCoin,     cfg.btn_coin);
         add_btn("BTN START",       kCaptureStart,    cfg.btn_start);
         add_btn("BTN MENU",        kCaptureMenu,     cfg.btn_menu);
         add_btn("BTN MODE TOGGLE", kCaptureMode,     cfg.btn_mode_toggle);
 
-        items.push_back({"RESET BINDINGS", "DEFAULTS", false, 0.0f, false,
+        items.push_back({"RESET BINDINGS", input.is_game_controller() ? "XINPUT" : "FLIGHTSTICK", false, 0.0f, false,
             [&](int) {
-                cfg.reset_bindings();
-                if (cb.on_toast) cb.on_toast("BINDINGS RESET");
+                if (input.is_game_controller()) {
+                    cfg.apply_xinput_defaults();
+                    if (cb.on_toast) cb.on_toast("XINPUT DEFAULTS APPLIED");
+                } else {
+                    cfg.reset_bindings();
+                    if (cb.on_toast) cb.on_toast("FLIGHTSTICK DEFAULTS APPLIED");
+                }
             }, nullptr});
     } else if (tab_ == Tab::Display) {
         items.push_back({"FULLSCREEN (ALT+ENTER)", cfg.fullscreen ? "ON" : "OFF", false, 0.0f, cfg.fullscreen,
@@ -632,7 +637,9 @@ void PcMenu::render(PcRenderer& r, int view_w, int view_h,
     // Footer hint
     const std::string hint = input.is_capturing()
                                  ? "MOVE AXIS / PRESS BUTTON TO BIND  |  ESC CANCEL"
-                                 : "Q/E TABS  |  ARROWS/STICK MOVE  |  ENTER CONFIRM  |  ESC RESUME";
+                                 : (input.is_game_controller()
+                                        ? "LB/RB OR Q/E TABS  |  DPAD/STICK MOVE  |  A CONFIRM  |  B/ESC RESUME"
+                                        : "Q/E TABS  |  ARROWS/STICK MOVE  |  ENTER CONFIRM  |  ESC RESUME");
     r.draw_text(p.x + 18.0f, p.y + p.h - 28.0f, hint, rgba(150, 175, 210), 1.45f);
 }
 

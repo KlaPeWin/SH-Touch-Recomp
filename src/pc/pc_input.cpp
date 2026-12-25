@@ -12,7 +12,11 @@ PcInputManager::~PcInputManager() {
 }
 
 void PcInputManager::close_joystick() {
-    if (js_) {
+    if (gc_) {
+        SDL_GameControllerClose(gc_);
+        gc_ = nullptr;
+        js_ = nullptr;
+    } else if (js_) {
         SDL_JoystickClose(js_);
         js_ = nullptr;
     }
@@ -27,14 +31,40 @@ void PcInputManager::open_joystick(int index) {
     close_joystick();
     const int n = SDL_NumJoysticks();
     if (index < 0 || index >= n) return;
-    js_ = SDL_JoystickOpen(index);
+    if (SDL_IsGameController(index)) {
+        gc_ = SDL_GameControllerOpen(index);
+        if (gc_) {
+            js_ = SDL_GameControllerGetJoystick(gc_);
+        }
+    }
+    if (!js_) {
+        js_ = SDL_JoystickOpen(index);
+    }
     if (!js_) return;
     active_js_index_ = index;
-    const char* name = SDL_JoystickName(js_);
+    const char* name = gc_ ? SDL_GameControllerName(gc_) : SDL_JoystickName(js_);
     telemetry_.joystick_connected = true;
     telemetry_.device_name = (name && name[0]) ? std::string(name) : ("Joystick " + std::to_string(index));
     telemetry_.axis_count = SDL_JoystickNumAxes(js_);
     telemetry_.button_count = SDL_JoystickNumButtons(js_);
+}
+
+std::string PcInputManager::format_button_label(int btn) const {
+    if (btn < 0) return "UNBOUND";
+    if (!gc_) return "BTN " + std::to_string(btn);
+    switch (btn) {
+        case 0: return "BTN 0 (A)";
+        case 1: return "BTN 1 (B)";
+        case 2: return "BTN 2 (X)";
+        case 3: return "BTN 3 (Y)";
+        case 4: return "BTN 4 (LB)";
+        case 5: return "BTN 5 (RB)";
+        case 6: return "BTN 6 (BACK)";
+        case 7: return "BTN 7 (START)";
+        case 8: return "BTN 8 (LS)";
+        case 9: return "BTN 9 (RS)";
+        default: return "BTN " + std::to_string(btn);
+    }
 }
 
 void PcInputManager::refresh_devices(const PcConfig& cfg) {
@@ -235,16 +265,22 @@ void PcInputManager::update_menu_nav(const PcConfig& cfg, float dt, MenuNavEvent
     if (js_ && SDL_JoystickNumHats(js_) > 0) {
         hat = SDL_JoystickGetHat(js_, 0);
     }
+    const bool gc_up    = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_UP) != 0;
+    const bool gc_down  = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_DOWN) != 0;
+    const bool gc_left  = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_LEFT) != 0;
+    const bool gc_right = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) != 0;
 
-    const bool cur_up    = (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W])    || (hat & SDL_HAT_UP)    || (ry < -0.55f);
-    const bool cur_down  = (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S])  || (hat & SDL_HAT_DOWN)  || (ry > 0.55f);
-    const bool cur_left  = (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A])  || (hat & SDL_HAT_LEFT)  || (rx < -0.55f);
-    const bool cur_right = (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) || (hat & SDL_HAT_RIGHT) || (rx > 0.55f);
+    const bool cur_up    = (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W])    || (hat & SDL_HAT_UP)    || gc_up    || (ry < -0.55f);
+    const bool cur_down  = (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S])  || (hat & SDL_HAT_DOWN)  || gc_down  || (ry > 0.55f);
+    const bool cur_left  = (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A])  || (hat & SDL_HAT_LEFT)  || gc_left  || (rx < -0.55f);
+    const bool cur_right = (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) || (hat & SDL_HAT_RIGHT) || gc_right || (rx > 0.55f);
 
-    const bool cur_confirm = read_button(cfg.btn_fire);
-    const bool cur_back    = read_button(cfg.btn_menu) || read_button(cfg.btn_coin);
-    const bool cur_tprev   = false;
-    const bool cur_tnext   = false;
+    const bool cur_confirm = gc_ ? (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_A) != 0 || read_button(cfg.btn_fire))
+                                 : read_button(cfg.btn_fire);
+    const bool cur_back    = gc_ ? (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_B) != 0)
+                                 : (read_button(cfg.btn_menu) || read_button(cfg.btn_coin));
+    const bool cur_tprev   = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) != 0;
+    const bool cur_tnext   = gc_ && SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) != 0;
 
     auto edge_or_repeat = [&](bool cur, bool& prev, float& timer, bool& out) {
         if (cur && !prev) {
@@ -319,6 +355,12 @@ void PcInputManager::sample_gameplay(PcConfig& cfg,
         if (hat & SDL_HAT_UP)    ry = -1.0f;
         if (hat & SDL_HAT_DOWN)  ry =  1.0f;
     }
+    if (gc_) {
+        if (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_LEFT))  rx = -1.0f;
+        if (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) rx =  1.0f;
+        if (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_UP))    ry = -1.0f;
+        if (SDL_GameControllerGetButton(gc_, SDL_CONTROLLER_BUTTON_DPAD_DOWN))  ry =  1.0f;
+    }
 
     float kb_x = 0.0f, kb_y = 0.0f;
     if (keys[SDL_SCANCODE_LEFT]  || keys[SDL_SCANCODE_A]) kb_x -= 1.0f;
@@ -387,9 +429,11 @@ void PcInputManager::sample_gameplay(PcConfig& cfg,
     out_input.service = (keys[SDL_SCANCODE_9] != 0);
     out_input.test    = (keys[SDL_SCANCODE_F9] != 0 && false); // F9 reserved for Quick-Load
 
+    const bool rt_fire = gc_ && (SDL_GameControllerGetAxis(gc_, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 10000);
     const bool raw_fire = (keys[SDL_SCANCODE_SPACE] != 0) ||
                           (keys[SDL_SCANCODE_Z] != 0) ||
                           read_button(cfg.btn_fire) ||
+                          rt_fire ||
                           ((cfg.control_mode == PcControlMode::MouseDirect ||
                             cfg.control_mode == PcControlMode::MouseRelative) && mouse_fire);
 

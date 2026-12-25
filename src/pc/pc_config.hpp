@@ -81,6 +81,7 @@ struct PcConfig {
     std::string rom_path = R"(C:\emulation\roms\arcade\sharrier.zip)";
 
     void reset_bindings();
+    void apply_xinput_defaults();
 };
 
 // Returns UTF-8 directory containing sh_pc.exe (no trailing slash)
