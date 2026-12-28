@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">Wokal / Własna BGM</string>
     <string name="audio_preset_music">Więcej muzyki</string>
     <string name="audio_preset_sfx">Efekty i głosy</string>
+    <string name="controller_section">Kontroler / pad (opcjonalnie)</string>
+    <string name="controller_connected">Połączono: %1$s</string>
+    <string name="controller_disconnected">Brak podłączonego kontrolera</string>
+    <string name="controller_enable">Włącz obsługę kontrolera</string>
+    <string name="controller_hide_touch">Ukryj przyciski dotykowe przy padzie</string>
+    <string name="controller_stick_mode">Tryb gałki</string>
+    <string name="controller_mode_abs">Arcade 1:1 (gałka = pozycja)</string>
+    <string name="controller_mode_rel">Konsolowy względny (styl Mega Drive)</string>
+    <string name="controller_mapping_hint">Gałka/Krzyżak: Ruch · A/R1/RT: Strzał i Start · X: Auto-ogień · B/LT: Przytrzymaj · Select/L1: Żeton · Y: Start · Start: Menu</string>
+    <string name="controller_autofire_on">Auto-ogień WŁ.</string>
+    <string name="controller_autofire_off">Auto-ogień WYŁ.</string>
 </resources>

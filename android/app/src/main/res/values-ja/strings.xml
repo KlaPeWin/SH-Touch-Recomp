@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">ボーカル／カスタムBGM</string>
     <string name="audio_preset_music">音楽重視</string>
     <string name="audio_preset_sfx">効果音＆ボイス</string>
+    <string name="controller_section">コントローラー／ゲームパッド（任意）</string>
+    <string name="controller_connected">接続中: %1$s</string>
+    <string name="controller_disconnected">コントローラー未接続</string>
+    <string name="controller_enable">コントローラー操作を有効にする</string>
+    <string name="controller_hide_touch">接続時はタッチボタンを隠す</string>
+    <string name="controller_stick_mode">スティックモード</string>
+    <string name="controller_mode_abs">アーケード 1:1（スティック＝位置）</string>
+    <string name="controller_mode_rel">家庭用相対操作（メガドライブ風）</string>
+    <string name="controller_mapping_hint">スティック／十字キー: 移動 · A/R1/RT: ショット＆スタート · X: 連射切替 · B/LT: 長押し連射 · Select/L1: コイン · Y: スタート · Start: メニュー</string>
+    <string name="controller_autofire_on">連射 ON</string>
+    <string name="controller_autofire_off">連射 OFF</string>
 </resources>

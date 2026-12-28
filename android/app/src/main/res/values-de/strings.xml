@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">Vocal / Eigene BGM</string>
     <string name="audio_preset_music">Musik-Fokus</string>
     <string name="audio_preset_sfx">Effekte &amp; Stimmen</string>
+    <string name="controller_section">Controller / Gamepad (optional)</string>
+    <string name="controller_connected">Verbunden: %1$s</string>
+    <string name="controller_disconnected">Kein Controller verbunden</string>
+    <string name="controller_enable">Controller-Unterstützung aktivieren</string>
+    <string name="controller_hide_touch">Touch-Buttons bei Controller ausblenden</string>
+    <string name="controller_stick_mode">Stick-Modus</string>
+    <string name="controller_mode_abs">Arcade 1:1 (Stick = Position)</string>
+    <string name="controller_mode_rel">Konsole relativ (Mega-Drive-Stil)</string>
+    <string name="controller_mapping_hint">Stick/Steuerkreuz: Bewegen · A/R1/RT: Feuer &amp; Start · X: Dauerfeuer · B/LT: Halten · Select/L1: Münze · Y: Start · Start: Menü</string>
+    <string name="controller_autofire_on">Dauerfeuer AN</string>
+    <string name="controller_autofire_off">Dauerfeuer AUS</string>
 </resources>

@@ -8,6 +8,11 @@ enum class ControlMode {
     DIRECT_TRACKING
 }
 
+enum class GamepadStickMode {
+    ABSOLUTE, // Arcade 1:1 (stick deflection maps directly to Harrier position)
+    RELATIVE  // Console / Mega Drive style (stick/D-Pad steers smoothly & holds position)
+}
+
 enum class FireMode {
     TOUCH_AUTO,
     ALWAYS_AUTO,
@@ -101,6 +106,20 @@ class SettingsStore(context: Context) {
     var invertY: Boolean
         get() = prefs.getBoolean("invert_y", false)
         set(value) { prefs.edit().putBoolean("invert_y", value).apply() }
+
+    var controllerEnabled: Boolean
+        get() = prefs.getBoolean("controller_enabled", true)
+        set(value) { prefs.edit().putBoolean("controller_enabled", value).apply() }
+
+    var gamepadStickMode: GamepadStickMode
+        get() = runCatching {
+            GamepadStickMode.valueOf(prefs.getString("gamepad_stick_mode", GamepadStickMode.ABSOLUTE.name)!!)
+        }.getOrDefault(GamepadStickMode.ABSOLUTE)
+        set(value) { prefs.edit().putString("gamepad_stick_mode", value.name).apply() }
+
+    var hideTouchOnController: Boolean
+        get() = prefs.getBoolean("hide_touch_on_controller", true)
+        set(value) { prefs.edit().putBoolean("hide_touch_on_controller", value).apply() }
 
     var integerScaling: Boolean
         get() = prefs.getBoolean("integer_scaling", false)

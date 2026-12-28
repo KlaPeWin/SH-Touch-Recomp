@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">Vocal / BGM riêng</string>
     <string name="audio_preset_music">Ưu tiên nhạc</string>
     <string name="audio_preset_sfx">Hiệu ứng &amp; giọng nói</string>
+    <string name="controller_section">Tay cầm / gamepad (tùy chọn)</string>
+    <string name="controller_connected">Đã kết nối: %1$s</string>
+    <string name="controller_disconnected">Chưa kết nối tay cầm</string>
+    <string name="controller_enable">Bật hỗ trợ tay cầm</string>
+    <string name="controller_hide_touch">Ẩn nút cảm ứng khi dùng tay cầm</string>
+    <string name="controller_stick_mode">Chế độ cần analog</string>
+    <string name="controller_mode_abs">Arcade 1:1 (cần = vị trí)</string>
+    <string name="controller_mode_rel">Tương đối (kiểu Mega Drive)</string>
+    <string name="controller_mapping_hint">Cần/D-Pad: Di chuyển · A/R1/RT: Bắn &amp; Start · X: Bật bắn tự động · B/LT: Giữ bắn · Select/L1: Xu · Y: Start · Start: Menu</string>
+    <string name="controller_autofire_on">Tự bắn: BẬT</string>
+    <string name="controller_autofire_off">Tự bắn: TẮT</string>
 </resources>

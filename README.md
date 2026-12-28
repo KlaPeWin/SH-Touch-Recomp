@@ -4,11 +4,20 @@ Play *Space Harrier* (arcade Rev A) on Android with touch controls, four save sl
 
 **Bring your own ROM.** You need your own `sharrier.zip` containing the 51 files for Rev A. This repository includes no game ROMs, extracted graphics, audio samples or generated game code. SH Touch Recomp is an independent project unaffiliated with SEGA.
 
-## [Download v0.5.3 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.3)
+## [Download v0.5.4 for Android](https://github.com/KlaPeWin/SH-Touch-Recomp/releases/tag/v0.5.4)
 
-Install **SH-Touch-Recomp-0.5.3-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
+Install **SH-Touch-Recomp-0.5.4-arm64-v8a.apk** on an ARM64 device with Android 8.0 or later and OpenGL ES 3.0. If you have a previous signed release, install the new APK over it to keep your local saves. Debug builds use a different signing key.
 
 ![SH Touch Recomp](docs/quiver/header.webp)
+
+### Added in 0.5.4
+
+Added optional Bluetooth and USB controller/gamepad support on Android (resolves #1).
+
+- **Hot-plug detection** with a toggleable **Controller / gamepad** card in the gear menu (all 10 languages).
+- **Stick modes:** Arcade 1:1 (stick deflection maps directly to position) or Console relative (Mega Drive style).
+- **Default mapping:** Left Stick / D-Pad to move, `A`/`R1`/`RT` to fire (and start outside gameplay), `X` to toggle auto-fire, `B`/`LT` to hold auto-fire, `Select`/`L1` for coin, `Y` for start, and `Start` to toggle the pause menu.
+- **Clean touch coexistence:** Optionally hides the on-screen touch buttons and centers the game when a controller is connected. Tapping the screen temporarily wakes the buttons so the menu stays reachable at any time.
 
 ### Fixed in 0.5.3
 

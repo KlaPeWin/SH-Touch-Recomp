@@ -62,6 +62,32 @@ class FlightstickOverlayView(
     private val startRect = RectF()
     private val settingsRect = RectF()
 
+    @Volatile
+    var hideButtonsForController: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (!value) touchWakeUntilMs = 0L
+                postInvalidate()
+            }
+        }
+
+    var onTouchActivity: (() -> Unit)? = null
+
+    @Volatile
+    private var touchWakeUntilMs: Long = 0L
+
+    fun suppressTouchWake() {
+        if (touchWakeUntilMs != 0L) {
+            touchWakeUntilMs = 0L
+            postInvalidate()
+        }
+    }
+
+    private fun shouldDrawButtons(): Boolean {
+        return !hideButtonsForController || System.currentTimeMillis() < touchWakeUntilMs
+    }
+
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 5f
@@ -172,22 +198,38 @@ class FlightstickOverlayView(
             }
         } else {
             // Strictly inside rightSideRect (guaranteed right of bezelOuterRect!)
+            // When centered in controller mode (narrow side strip), place top-right fallback pills
+            // strictly for temporary touch-wake visibility so MENU stays reachable.
             val side = l.rightSideRect
-            val sideW = side.width().coerceAtLeast(56f * dp)
-            val btnW = (sideW - 14f * dp).coerceIn(50f * dp, 76f * dp)
-            val btnH = 34f * dp
+            val sideW = side.width()
             val gap = 10f * dp
-            val bx = (side.left + (sideW - btnW) * 0.5f).coerceAtLeast(l.bezelOuterRect.right + 4f * dp)
+            val btnH = 34f * dp
             val topY = 14f * dp
-            settingsRect.set(bx, topY, bx + btnW, topY + btnH)
-            startRect.set(bx, settingsRect.bottom + gap, bx + btnW, settingsRect.bottom + gap + btnH)
-            coinRect.set(bx, startRect.bottom + gap, bx + btnW, startRect.bottom + gap + btnH)
+            if (sideW < 54f * dp) {
+                val btnW = 64f * dp
+                val bx = l.screenW - 14f * dp - btnW
+                settingsRect.set(bx, topY, bx + btnW, topY + btnH)
+                startRect.set(bx, settingsRect.bottom + gap, bx + btnW, settingsRect.bottom + gap + btnH)
+                coinRect.set(bx, startRect.bottom + gap, bx + btnW, startRect.bottom + gap + btnH)
+                if (settings.fireMode == FireMode.MANUAL) {
+                    val fireR = 38f * dp
+                    val fx = l.screenW - 20f * dp - fireR
+                    val fy = (l.screenH - 20f * dp - fireR).coerceAtLeast(coinRect.bottom + 18f * dp + fireR)
+                    fireRect.set(fx - fireR, fy - fireR, fx + fireR, fy + fireR)
+                }
+            } else {
+                val btnW = (sideW - 14f * dp).coerceIn(50f * dp, 76f * dp)
+                val bx = (side.left + (sideW - btnW) * 0.5f).coerceAtLeast(l.bezelOuterRect.right + 4f * dp)
+                settingsRect.set(bx, topY, bx + btnW, topY + btnH)
+                startRect.set(bx, settingsRect.bottom + gap, bx + btnW, settingsRect.bottom + gap + btnH)
+                coinRect.set(bx, startRect.bottom + gap, bx + btnW, startRect.bottom + gap + btnH)
 
-            if (settings.fireMode == FireMode.MANUAL) {
-                val fireR = ((sideW - 16f * dp) * 0.5f).coerceIn(28f * dp, 46f * dp)
-                val fx = side.centerX()
-                val fy = (side.bottom - 20f * dp - fireR).coerceAtLeast(coinRect.bottom + 18f * dp + fireR)
-                fireRect.set(fx - fireR, fy - fireR, fx + fireR, fy + fireR)
+                if (settings.fireMode == FireMode.MANUAL) {
+                    val fireR = ((sideW - 16f * dp) * 0.5f).coerceIn(28f * dp, 46f * dp)
+                    val fx = side.centerX()
+                    val fy = (side.bottom - 20f * dp - fireR).coerceAtLeast(coinRect.bottom + 18f * dp + fireR)
+                    fireRect.set(fx - fireR, fy - fireR, fx + fireR, fy + fireR)
+                }
             }
         }
     }
@@ -294,50 +336,59 @@ class FlightstickOverlayView(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                when {
-                    settingsRect.contains(x, y) -> {
-                        onSettingsRequested()
-                        return true
-                    }
-                    coinRect.contains(x, y) -> {
-                        coinDown = true
-                        coinPointerId = pid
-                        coinPulseUntilMs = now + 180L
-                        invalidate()
-                        return true
-                    }
-                    startRect.contains(x, y) -> {
-                        startDown = true
-                        startPointerId = pid
-                        startPulseUntilMs = now + 180L
-                        resetPilotPosition()
-                        return true
-                    }
-                    !fireRect.isEmpty && isNearFire(x, y) -> {
-                        firePointerIds.add(pid)
-                        invalidate()
-                        return true
-                    }
-                    stickPointerId == MotionEvent.INVALID_POINTER_ID -> {
-                        stickPointerId = pid
-                        stickActive = true
-                        autoFirePhase = 0 // immediate shot on frame 0 in TOUCH_AUTO mode
-                        stickOriginX = x
-                        stickOriginY = y
-                        stickCurX = x
-                        stickCurY = y
-                        lastDragX = x
-                        lastDragY = y
-                        when (settings.controlMode) {
-                            ControlMode.RELATIVE_DRAG -> {
-                                // Zero jump on touch-down (exact OsakaFlight.cs behavior)
-                            }
-                            ControlMode.VIRTUAL_STICK -> applyVirtualStick(x, y)
-                            ControlMode.DIRECT_TRACKING -> applyDirectTracking(x, y)
+                onTouchActivity?.invoke()
+                val btnsVisible = shouldDrawButtons()
+                if (hideButtonsForController) {
+                    touchWakeUntilMs = now + 4500L
+                    postDelayed({ postInvalidate() }, 4550L)
+                    invalidate()
+                }
+                if (btnsVisible) {
+                    when {
+                        settingsRect.contains(x, y) -> {
+                            onSettingsRequested()
+                            return true
                         }
-                        invalidate()
-                        return true
+                        coinRect.contains(x, y) -> {
+                            coinDown = true
+                            coinPointerId = pid
+                            coinPulseUntilMs = now + 180L
+                            invalidate()
+                            return true
+                        }
+                        startRect.contains(x, y) -> {
+                            startDown = true
+                            startPointerId = pid
+                            startPulseUntilMs = now + 180L
+                            resetPilotPosition()
+                            return true
+                        }
+                        !fireRect.isEmpty && isNearFire(x, y) -> {
+                            firePointerIds.add(pid)
+                            invalidate()
+                            return true
+                        }
                     }
+                }
+                if (stickPointerId == MotionEvent.INVALID_POINTER_ID) {
+                    stickPointerId = pid
+                    stickActive = true
+                    autoFirePhase = 0 // immediate shot on frame 0 in TOUCH_AUTO mode
+                    stickOriginX = x
+                    stickOriginY = y
+                    stickCurX = x
+                    stickCurY = y
+                    lastDragX = x
+                    lastDragY = y
+                    when (settings.controlMode) {
+                        ControlMode.RELATIVE_DRAG -> {
+                            // Zero jump on touch-down (exact OsakaFlight.cs behavior)
+                        }
+                        ControlMode.VIRTUAL_STICK -> applyVirtualStick(x, y)
+                        ControlMode.DIRECT_TRACKING -> applyDirectTracking(x, y)
+                    }
+                    invalidate()
+                    return true
                 }
             }
 
@@ -438,6 +489,8 @@ class FlightstickOverlayView(
         }
 
         // Only 3 clean buttons strictly outside the game image: COIN, START, KONFIG
+        // (hidden automatically while a controller is active unless woken by a touch tap)
+        if (!shouldDrawButtons()) return
         val isPort = layout?.isPortrait ?: (height > width)
         drawPill(canvas, coinRect, context.getString(R.string.coin), Color.rgb(190, 145, 30), coinDown, alpha, dp)
         drawPill(canvas, startRect, context.getString(R.string.start), Color.rgb(42, 130, 210), startDown, alpha, dp)

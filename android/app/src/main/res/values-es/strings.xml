@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">Vocal / BGM propia</string>
     <string name="audio_preset_music">Énfasis musical</string>
     <string name="audio_preset_sfx">Efectos y voces</string>
+    <string name="controller_section">Mando / gamepad (opcional)</string>
+    <string name="controller_connected">Conectado: %1$s</string>
+    <string name="controller_disconnected">Ningún mando conectado</string>
+    <string name="controller_enable">Activar compatibilidad con mando</string>
+    <string name="controller_hide_touch">Ocultar botones táctiles con mando</string>
+    <string name="controller_stick_mode">Modo del stick</string>
+    <string name="controller_mode_abs">Arcade 1:1 (stick = posición)</string>
+    <string name="controller_mode_rel">Consola relativo (estilo Mega Drive)</string>
+    <string name="controller_mapping_hint">Stick/Cruceta: Mover · A/R1/RT: Disparo y Start · X: Autodisparo · B/LT: Mantener · Select/L1: Crédito · Y: Start · Start: Menú</string>
+    <string name="controller_autofire_on">Autodisparo ON</string>
+    <string name="controller_autofire_off">Autodisparo OFF</string>
 </resources>

@@ -37,7 +37,8 @@ class PauseMenuPage(
     private val hasCustomBgm: (BgmSlot) -> Boolean = { false },
     private val onPickCustomBgmRequested: (BgmSlot) -> Unit = {},
     private val onClearCustomBgmRequested: (BgmSlot) -> Unit = {},
-    private val onAudioChanged: () -> Unit = {}
+    private val onAudioChanged: () -> Unit = {},
+    private val getControllerStatus: () -> String = { "" }
 ) {
     val rootView: View = LayoutInflater.from(context).inflate(R.layout.pause_menu_page, null)
     private val cardsContainer: LinearLayout = rootView.findViewById(R.id.menu_cards_container)
@@ -48,6 +49,7 @@ class PauseMenuPage(
     private var bgmSlotViews: Map<BgmSlot, Pair<TextView, Button>> = emptyMap()
     private var bgmModeGroup: RadioGroup? = null
     private var bgmModeButtons: Map<CustomBgmMode, Int> = emptyMap()
+    private var controllerStatusView: TextView? = null
 
     val isOpen: Boolean get() = rootView.visibility == View.VISIBLE
 
@@ -85,8 +87,13 @@ class PauseMenuPage(
         bgmSlotViews = emptyMap()
         bgmModeGroup = null
         bgmModeButtons = emptyMap()
+        controllerStatusView = null
         rootView.visibility = View.GONE
         onResumeRequested(applyChanges)
+    }
+
+    fun refreshControllerStatus() {
+        controllerStatusView?.text = getControllerStatus()
     }
 
     private fun slotLabel(slot: BgmSlot): String = when (slot) {
@@ -547,7 +554,37 @@ class PauseMenuPage(
         bgmModeButtons = bgmIdMap
         audioCard.addView(bgmGroup)
 
-        // === Card 4: Controls & Firing ===
+        // === Card 4: Controller / Gamepad (Optional) ===
+        val padCard = createCard(context.getString(R.string.controller_section), dp)
+        controllerStatusView = TextView(context).apply {
+            text = getControllerStatus()
+            textSize = 13f
+            setTextColor(Color.rgb(186, 210, 240))
+            setPadding(0, 0, 0, (4 * dp).toInt())
+            padCard.addView(this)
+        }
+        val swPadEnabled = addSwitch(padCard, context.getString(R.string.controller_enable), settings.controllerEnabled, dp)
+        val swPadHideTouch = addSwitch(padCard, context.getString(R.string.controller_hide_touch), settings.hideTouchOnController, dp)
+        swPadHideTouch.isEnabled = swPadEnabled.isChecked
+        swPadHideTouch.alpha = if (swPadEnabled.isChecked) 1.0f else 0.45f
+        swPadEnabled.setOnCheckedChangeListener { _, isChecked ->
+            swPadHideTouch.isEnabled = isChecked
+            swPadHideTouch.alpha = if (isChecked) 1.0f else 0.45f
+        }
+        addSubHeader(padCard, context.getString(R.string.controller_stick_mode), dp)
+        val selectedPadMode = padCard.radioChoice(
+            settings.gamepadStickMode, dp,
+            GamepadStickMode.ABSOLUTE to context.getString(R.string.controller_mode_abs),
+            GamepadStickMode.RELATIVE to context.getString(R.string.controller_mode_rel)
+        )
+        padCard.addView(TextView(context).apply {
+            text = context.getString(R.string.controller_mapping_hint)
+            textSize = 12f
+            setTextColor(Color.rgb(154, 174, 206))
+            setPadding(0, (6 * dp).toInt(), 0, 0)
+        })
+
+        // === Card 5: Controls & Firing ===
         val ctrlCard = createCard(context.getString(R.string.controls), dp)
 
         val sensLabel = TextView(context).apply {
@@ -646,6 +683,9 @@ class PauseMenuPage(
             settings.fireMode = selectedFire()
             settings.controlMode = selectedCtrl()
             settings.invertY = swInvertY.isChecked
+            settings.controllerEnabled = swPadEnabled.isChecked
+            settings.hideTouchOnController = swPadHideTouch.isChecked
+            settings.gamepadStickMode = selectedPadMode()
         }
     }
 }

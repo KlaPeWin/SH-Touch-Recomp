@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
@@ -31,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var glView: GameGlView
     private lateinit var bezelView: BezelView
     private lateinit var overlay: FlightstickOverlayView
+    private lateinit var gamepad: GamepadInputManager
     private lateinit var romPrompt: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var pauseMenuPage: PauseMenuPage
@@ -43,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private var isMenuPaused: Boolean = false
     private var lastBgmState: Int = 0
     private var pendingBgmSlot: BgmSlot = BgmSlot.MAIN
+    @Volatile
+    private var activeSourceIsGamepad: Boolean = false
 
     private val romPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -65,6 +70,40 @@ class MainActivity : AppCompatActivity() {
         }
 
         settings = SettingsStore(this)
+        gamepad = GamepadInputManager(
+            context = this,
+            settings = settings,
+            onConnectionChanged = { _, _ ->
+                runOnUiThread {
+                    if (::overlay.isInitialized) refreshLayout()
+                    if (::pauseMenuPage.isInitialized) pauseMenuPage.refreshControllerStatus()
+                }
+            },
+            onPauseMenuToggle = {
+                runOnUiThread {
+                    if (!::pauseMenuPage.isInitialized) return@runOnUiThread
+                    if (pauseMenuPage.isOpen) {
+                        pauseMenuPage.close(true)
+                    } else if (::romPrompt.isInitialized && romPrompt.visibility != View.VISIBLE) {
+                        openPauseMenu()
+                    }
+                }
+            },
+            onGamepadActivity = {
+                activeSourceIsGamepad = true
+                if (::overlay.isInitialized) overlay.suppressTouchWake()
+            },
+            onAutoFireToggled = { enabled ->
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (enabled) R.string.controller_autofire_on else R.string.controller_autofire_off,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+        gamepad.register()
         applyOrientation()
         hideSystemBars()
 
@@ -73,7 +112,14 @@ class MainActivity : AppCompatActivity() {
         glView = GameGlView(
             context = this,
             settings = settings,
-            inputProvider = { overlay.sampleInput() },
+            inputProvider = {
+                if (settings.controllerEnabled && activeSourceIsGamepad) {
+                    gamepad.sampleInput(NativeBridge.nativeIsInGame())
+                } else {
+                    val (sx, sy, mask) = overlay.sampleInput()
+                    Triple(sx, sy, mask or gamepad.passiveCoinStartMask())
+                }
+            },
             onBgmStateChanged = { state ->
                 lastBgmState = state
                 val active = !isMenuPaused && !pauseMenuPage.isOpen && romPrompt.visibility != View.VISIBLE
@@ -81,7 +127,9 @@ class MainActivity : AppCompatActivity() {
             }
         )
         bezelView = BezelView(this)
-        overlay = FlightstickOverlayView(this, settings) { openPauseMenu() }
+        overlay = FlightstickOverlayView(this, settings) { openPauseMenu() }.apply {
+            onTouchActivity = { activeSourceIsGamepad = false }
+        }
 
         root.addView(glView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
@@ -116,6 +164,7 @@ class MainActivity : AppCompatActivity() {
                 glView.resetBgmPoll()
                 NativeBridge.nativeReset()
                 overlay.resetPilotPosition()
+                gamepad.resetPilotPosition()
                 Toast.makeText(this, R.string.reset_done, Toast.LENGTH_SHORT).show()
             },
             onSwitchRomRequested = {
@@ -142,6 +191,13 @@ class MainActivity : AppCompatActivity() {
             },
             onAudioChanged = {
                 pushAudioConfig()
+            },
+            getControllerStatus = {
+                if (gamepad.isConnected) {
+                    getString(R.string.controller_connected, gamepad.connectedDeviceName)
+                } else {
+                    getString(R.string.controller_disconnected)
+                }
             }
         )
         root.addView(pauseMenuPage.rootView, FrameLayout.LayoutParams(
@@ -194,6 +250,7 @@ class MainActivity : AppCompatActivity() {
     private fun openPauseMenu() {
         if (pauseMenuPage.isOpen) return
         overlay.releaseAll()
+        gamepad.releaseAll()
         isMenuPaused = true
         glView.emuActive = false
         audioEngine.stop()
@@ -203,6 +260,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resumeGameFromMenu() {
         overlay.releaseAll()
+        gamepad.releaseAll()
         isMenuPaused = false
         if (romPrompt.visibility != View.VISIBLE) {
             pushAudioConfig()
@@ -288,11 +346,14 @@ class MainActivity : AppCompatActivity() {
         val w = root.width
         val h = root.height
         if (w <= 0 || h <= 0) return
+        val hideStrip = settings.controllerEnabled && settings.hideTouchOnController && gamepad.isConnected
         val layout = ViewportLayout.compute(
             w, h, resources.displayMetrics.density,
             settings.bezelStyle, settings.integerScaling, topCutoutPx,
-            settings.widescreen, settings.hiRes, settings.fpsMode
+            settings.widescreen, settings.hiRes, settings.fpsMode,
+            hideStrip
         )
+        overlay.hideButtonsForController = hideStrip
         bezelView.update(layout, settings.bezelStyle, settings.crtShader, settings.fireMode)
         overlay.updateLayout(layout)
         glView.updateLayout(layout)
@@ -413,7 +474,35 @@ class MainActivity : AppCompatActivity() {
         hideSystemBars()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::settings.isInitialized && ::gamepad.isInitialized && ::pauseMenuPage.isInitialized && ::romPrompt.isInitialized) {
+            if (pauseMenuPage.isOpen) {
+                if (settings.controllerEnabled && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                    (event.keyCode == KeyEvent.KEYCODE_BUTTON_START || event.keyCode == KeyEvent.KEYCODE_BUTTON_B)
+                ) {
+                    pauseMenuPage.close(true)
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+            if (romPrompt.visibility != View.VISIBLE && gamepad.handleKeyEvent(event)) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (::gamepad.isInitialized && ::pauseMenuPage.isInitialized && ::romPrompt.isInitialized) {
+            if (!pauseMenuPage.isOpen && romPrompt.visibility != View.VISIBLE && gamepad.handleMotionEvent(event)) {
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onPause() {
+        if (::gamepad.isInitialized) gamepad.releaseAll()
         customBgmPlayer.pauseForUi()
         audioEngine.stop()
         glView.onPause()
@@ -421,6 +510,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::gamepad.isInitialized) gamepad.unregister()
         customBgmPlayer.release()
         audioEngine.stop()
         NativeBridge.nativeShutdown()

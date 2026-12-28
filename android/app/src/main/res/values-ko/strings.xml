@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">보컬 / 사용자 BGM</string>
     <string name="audio_preset_music">음악 강조</string>
     <string name="audio_preset_sfx">효과음 및 음성</string>
+    <string name="controller_section">컨트롤러 / 게임패드 (선택 사항)</string>
+    <string name="controller_connected">연결됨: %1$s</string>
+    <string name="controller_disconnected">연결된 컨트롤러 없음</string>
+    <string name="controller_enable">컨트롤러 지원 사용</string>
+    <string name="controller_hide_touch">연결 시 터치 버튼 숨기기</string>
+    <string name="controller_stick_mode">스틱 모드</string>
+    <string name="controller_mode_abs">아케이드 1:1 (스틱 = 위치)</string>
+    <string name="controller_mode_rel">콘솔 상대 이동 (메가드라이브 스타일)</string>
+    <string name="controller_mapping_hint">스틱/방향키: 이동 · A/R1/RT: 발사 및 시작 · X: 연사 토글 · B/LT: 연사 유지 · Select/L1: 코인 · Y: 시작 · Start: 메뉴</string>
+    <string name="controller_autofire_on">연사 켜짐</string>
+    <string name="controller_autofire_off">연사 꺼짐</string>
 </resources>

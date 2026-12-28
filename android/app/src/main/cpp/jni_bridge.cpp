@@ -108,6 +108,7 @@ struct NativeState {
     AudioRing audio;
     sh::hw::AudioMixConfig audio_cfg{};
     std::atomic<uint32_t> bgm_packed{0}; // (seq << 8) | static_cast<uint8_t>(BgmState)
+    std::atomic<bool> in_game{false};
     bool initialized = false;
 
     GlConfig cfg{};
@@ -526,6 +527,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeInit(JNIEnv* env, jobject, jbyteArray 
     }
     g_state.machine->set_audio_config(g_state.audio_cfg);
     sync_bgm_packed_locked(g_state);
+    g_state.in_game.store(false, std::memory_order_relaxed);
     g_state.audio.clear();
     {
         std::lock_guard<std::mutex> fblock(g_state.fb_mutex);
@@ -583,6 +585,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeStepFrame(JNIEnv*, jobject,
 
     const bool do_render = (render_video == JNI_TRUE);
     g_state.machine->step_frame(do_render);
+    g_state.in_game.store(g_state.machine->is_in_game(), std::memory_order_relaxed);
     sync_bgm_packed_locked(g_state);
     g_state.audio.push(g_state.machine->audio_buffer(), g_state.machine->audio_frame_count());
     if (do_render) {
@@ -617,6 +620,11 @@ Java_de_klaus_sharrier_NativeBridge_nativePollBgmState(JNIEnv*, jobject) {
     return static_cast<jint>(g_state.bgm_packed.load(std::memory_order_acquire));
 }
 
+JNIEXPORT jboolean JNICALL
+Java_de_klaus_sharrier_NativeBridge_nativeIsInGame(JNIEnv*, jobject) {
+    return g_state.in_game.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL
 Java_de_klaus_sharrier_NativeBridge_nativePullAudio(JNIEnv* env, jobject,
                                                     jshortArray out_buf, jint num_stereo_frames) {
@@ -633,6 +641,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeReset(JNIEnv*, jobject) {
     if (g_state.machine) {
         g_state.machine->reset();
         g_state.machine->set_audio_config(g_state.audio_cfg);
+        g_state.in_game.store(false, std::memory_order_relaxed);
         sync_bgm_packed_locked(g_state);
         g_state.audio.clear();
     }
@@ -661,6 +670,7 @@ Java_de_klaus_sharrier_NativeBridge_nativeLoadState(JNIEnv* env, jobject, jbyteA
     std::lock_guard<std::mutex> lock(g_state.emu_mutex);
     if (!g_state.initialized || !g_state.machine) return JNI_FALSE;
     if (!g_state.machine->load_state(buf)) return JNI_FALSE;
+    g_state.in_game.store(g_state.machine->is_in_game(), std::memory_order_relaxed);
     sync_bgm_packed_locked(g_state);
     g_state.audio.clear();
     copy_machine_fb_locked(g_state);

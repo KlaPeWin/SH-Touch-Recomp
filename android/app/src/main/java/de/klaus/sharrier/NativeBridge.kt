@@ -24,6 +24,7 @@ object NativeBridge {
         customBgmSlotsMask: Int
     )
     external fun nativePollBgmState(): Int
+    external fun nativeIsInGame(): Boolean
     external fun nativePullAudio(outBuffer: ShortArray, numStereoFrames: Int): Int
     external fun nativeReset()
     external fun nativeSaveState(): ByteArray?

@@ -96,4 +96,15 @@
     <string name="audio_preset_vocal">人声 / 自定义 BGM</string>
     <string name="audio_preset_music">音乐优先</string>
     <string name="audio_preset_sfx">音效与语音</string>
+    <string name="controller_section">手柄 / 控制器（可选）</string>
+    <string name="controller_connected">已连接：%1$s</string>
+    <string name="controller_disconnected">未连接手柄</string>
+    <string name="controller_enable">启用手柄支持</string>
+    <string name="controller_hide_touch">连接手柄时隐藏触控按钮</string>
+    <string name="controller_stick_mode">摇杆模式</string>
+    <string name="controller_mode_abs">街机 1:1（摇杆＝位置）</string>
+    <string name="controller_mode_rel">主机相对移动（MD 风格）</string>
+    <string name="controller_mapping_hint">摇杆/十字键：移动 · A/R1/RT：射击与开始 · X：自动连射 · B/LT：按住连射 · Select/L1：投币 · Y：开始 · Start：菜单</string>
+    <string name="controller_autofire_on">自动连射：开</string>
+    <string name="controller_autofire_off">自动连射：关</string>
 </resources>
